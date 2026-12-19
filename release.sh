@@ -6,7 +6,6 @@ ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT_DIR"
 
 REPO="weiguangchao/dof-install"
-TAG=$(sed -n 's/^RELEASE_TAG="\(.*\)"$/\1/p' dof.sh)
 ASSETS=(dof.sh Game.tar.gz MySQL.tar.gz SHA256SUMS)
 
 function fail() {
@@ -14,21 +13,21 @@ function fail() {
     exit 1
 }
 
-[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "请在 dof.sh 设置版本号，例如 v0.0.0"
-[ "${RELEASE_TAG:-$TAG}" = "$TAG" ] || fail "RELEASE_TAG 与 dof.sh 中的版本不一致"
+[ "$#" -eq 1 ] && [[ "$1" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "用法: ./release.sh 0.0.1"
+TAG="v${1#v}"
 command -v gh >/dev/null 2>&1 || fail "请安装 GitHub CLI"
 
-function check_master() {
+function check_main_branch() {
     local changes remote
-    [ "$(git branch --show-current)" = master ] || fail "只能从 master 分支发版"
+    [ "$(git branch --show-current)" = main ] || fail "只能从 main 分支发版"
     changes=$(git status --porcelain)
     [ -z "$changes" ] || fail "工作区有未提交的改动"
-    remote=$(gh api "repos/$REPO/git/ref/heads/master" --jq .object.sha)
-    [ "$remote" = "$commit" ] && [ "$(git rev-parse HEAD)" = "$commit" ] || fail "请先同步本地和远端 master"
+    remote=$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)
+    [ "$remote" = "$commit" ] && [ "$(git rev-parse HEAD)" = "$commit" ] || fail "请先同步本地和远端 main"
 }
 
 commit=$(git rev-parse HEAD)
-check_master
+check_main_branch
 if git show-ref --verify --quiet "refs/tags/$TAG"; then
     fail "本地 tag $TAG 已存在"
 fi
@@ -37,8 +36,13 @@ if grep -Fxq "refs/tags/$TAG" <<< "$tags"; then
     fail "远端 tag $TAG 已存在"
 fi
 
+# The RPMs and game binaries are local only. Stage a complete draft before
+# pushing the tag that starts the GitHub Actions release workflow.
 ./build.sh
-check_master
+check_main_branch
 gh release create "$TAG" "${ASSETS[@]}" --repo "$REPO" \
-    --target "$commit" --latest --title "dof-install $TAG" \
-    --notes "请下载同一版本的 dof.sh、Game.tar.gz、MySQL.tar.gz 和 SHA256SUMS。在安装目录执行 sha256sum -c SHA256SUMS 验证文件。"
+    --draft --target "$commit" --title "dof-install $TAG" --notes "正在等待 GitHub Actions 校验安装文件。"
+
+git push origin "$commit:refs/tags/$TAG"
+echo "草稿已上传，GitHub Actions 将校验并发布 $TAG"
+echo "https://github.com/$REPO/actions/workflows/release.yml"

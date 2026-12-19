@@ -170,8 +170,9 @@ chmod -R 755 *
 rm -rf /home/neople/secsvr/zergsvr/log/*
 rm -f /home/neople/secsvr/zergsvr/*.pid
 
-./secagent &
 ./zergsvr -t30 -i1 &
+sleep 5
+./secagent &
 log_success "================================TP 		Srv Start"
 
 sleep 5

@@ -53,6 +53,7 @@ REQUIRED_FILES=(
     MySQL/mysql-community-client-5.7.44-1.el7.x86_64.rpm
     MySQL/mysql-community-common-5.7.44-1.el7.x86_64.rpm
     MySQL/mysql-community-libs-5.7.44-1.el7.x86_64.rpm
+    MySQL/mysql-community-libs-compat-5.7.44-1.el7.x86_64.rpm
     MySQL/mysql-community-server-5.7.44-1.el7.x86_64.rpm
 )
 
@@ -60,7 +61,7 @@ function check_required_files() {
     local missing=0
     local file
     for file in "${REQUIRED_FILES[@]}"; do
-        if [ ! -s "$file" ]; then
+        if [ ! -f "$file" ] || [ ! -s "$file" ]; then
             echo "缺少文件: $file"
             missing=1
         fi
@@ -88,8 +89,13 @@ function pack_dir() {
     fi
 }
 
-echo "开始打包安装文件: Game.tar.gz、MySQL.tar.gz"
 check_required_files
+if [ "${1:-}" = --check ]; then
+    echo "打包所需文件已就绪"
+    exit 0
+fi
+
+echo "开始打包安装文件: Game.tar.gz、MySQL.tar.gz"
 rm -f Game.tar.gz MySQL.tar.gz SHA256SUMS
 clean_macos_junk
 

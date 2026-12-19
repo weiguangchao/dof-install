@@ -70,35 +70,32 @@ GM 用户名: ******** 密码: ********
 
 #### Option 1: Local install
 
-**Download**
+Download `dof.sh`, `Game.tar.gz`, `MySQL.tar.gz`, and `SHA256SUMS` from the same [GitHub release](https://github.com/weiguangchao/dof-install/releases/latest). Upload all four files to `/root` on the server.
 
-Download the installation files `dof.sh`, `Game.tar.gz`, and `MySQL.tar.gz` from one of the following sources:
+```bash
+cd /root && sha256sum -c SHA256SUMS && chmod +x ./dof.sh && ./dof.sh
+```
 
-1. Baidu Netdisk link (base64, recommended)
+The Baidu Netdisk mirror (Base64 link below) is updated manually. Verify its files with the matching GitHub release manifest.
 
 ```
 6YCa6L+H572R55uY5YiG5Lqr55qE5paH5Lu277yaZG9mLWluc3RhbGwK6ZO+5o6lOiBodHRwczovL3Bhbi5iYWlkdS5jb20vcy8xcnVFdHVVTG9xWVlNWi0zZnAydWRDQT9wd2Q9MnJ5YSDmj5Dlj5bnoIE6IDJyeWEgCi0t5p2l6Ieq55m+5bqm572R55uY6LaF57qn5Lya5ZGYdjHnmoTliIbkuqs=
 ```
 
-2. GitHub Release
-
-```
-https://github.com/weiguangchao/dof-install/releases/latest
-```
-
-**Install**
-
-Upload `dof.sh`, `Game.tar.gz`, and `MySQL.tar.gz` to the `/root` directory, then run:
-
-```bash
-chmod +x ./dof.sh && ./dof.sh
-```
-
 #### Option 2: Online install
 
 ```bash
-cd /root; curl -o dof.sh https://ghfast.top/https://github.com/weiguangchao/dof-install/releases/latest/download/dof.sh && chmod +x ./dof.sh && ./dof.sh
+cd /root &&
+base=https://github.com/weiguangchao/dof-install/releases/latest/download &&
+curl -fL "$base/dof.sh" -o dof.sh.new &&
+curl -fL "$base/SHA256SUMS" -o SHA256SUMS.new &&
+awk '$2 == "dof.sh" {print $1 "  dof.sh.new"}' SHA256SUMS.new | sha256sum -c - &&
+mv -f SHA256SUMS.new SHA256SUMS &&
+mv -f dof.sh.new dof.sh &&
+chmod +x ./dof.sh && ./dof.sh
 ```
+
+The installer checks cached packages before reinstalling and downloads missing or invalid files for its own version. To change versions, use the script and manifest from the target release. Back up your database before reinstalling.
 
 ### Start Server
 
@@ -131,6 +128,10 @@ All ports:
 | 2311 | UDP | df_stun_r — party |
 | 2312 | UDP | df_stun_r — party |
 | 2313 | UDP | df_stun_r — party |
+
+### Publishing a release
+
+Versions start at `v0.0.0`. Update `RELEASE_TAG` in `dof.sh` and push the merged changes to `master`. Prepare the complete `Game/` and `MySQL/` directories, including ignored files. Sign in to GitHub CLI and run `./release.sh` from a clean, synchronized `master`. It builds the archives and manifest and publishes a new Latest release, keeping earlier versions available. Copy all four files together when updating the mirror.
 
 ## FAQ
 

@@ -70,35 +70,32 @@ GM 用户名: ******** 密码: ********
 
 #### 方案一(本地安装)
 
-下载
+从 [GitHub Releases](https://github.com/weiguangchao/dof-install/releases/latest) 下载同一版本的 `dof.sh`、`Game.tar.gz`、`MySQL.tar.gz` 和 `SHA256SUMS`，上传到服务器的 `/root` 目录。
 
-将安装文件 dof.sh, Game.tar.gz, MySQL.tar.gz 下载下来, 渠道如下:
+```bash
+cd /root && sha256sum -c SHA256SUMS && chmod +x ./dof.sh && ./dof.sh
+```
 
-1. 百度网盘 base64(推荐)
+百度网盘备用链接（Base64，手动同步）。请以 GitHub 上同版本的校验清单为准。
 
 ```
 6YCa6L+H572R55uY5YiG5Lqr55qE5paH5Lu277yaZG9mLWluc3RhbGwK6ZO+5o6lOiBodHRwczovL3Bhbi5iYWlkdS5jb20vcy8xcnVFdHVVTG9xWVlNWi0zZnAydWRDQT9wd2Q9MnJ5YSDmj5Dlj5bnoIE6IDJyeWEgCi0t5p2l6Ieq55m+5bqm572R55uY6LaF57qn5Lya5ZGYdjHnmoTliIbkuqs=
 ```
 
-2. GitHub Release
-
-```
-https://github.com/weiguangchao/dof-install/releases/latest
-```
-
-安装
-
-将下载好的 dof.sh, Game.tar.gz, MySQL.tar.gz 文件一并上传到 `/root` 目录下, 执行下面这段命令
-
-```bash
-chmod +x ./dof.sh && ./dof.sh
-```
-
 #### 方案二(联网安装)
 
 ```bash
-cd /root; curl -o dof.sh https://ghfast.top/https://github.com/weiguangchao/dof-install/releases/latest/download/dof.sh && chmod +x ./dof.sh && ./dof.sh
+cd /root &&
+base=https://github.com/weiguangchao/dof-install/releases/latest/download &&
+curl -fL "$base/dof.sh" -o dof.sh.new &&
+curl -fL "$base/SHA256SUMS" -o SHA256SUMS.new &&
+awk '$2 == "dof.sh" {print $1 "  dof.sh.new"}' SHA256SUMS.new | sha256sum -c - &&
+mv -f SHA256SUMS.new SHA256SUMS &&
+mv -f dof.sh.new dof.sh &&
+chmod +x ./dof.sh && ./dof.sh
 ```
+
+脚本只下载与自身版本匹配的安装包。重新安装前会校验已有文件，缺失或损坏时会重新下载。升级或回退时，请换用目标版本的脚本和清单，重装前请先备份数据库。
 
 ### 启动服务端
 
@@ -131,6 +128,10 @@ cd /root && ./stop
 | 2311 | UDP | df_stun_r 组队端口 |
 | 2312 | UDP | df_stun_r 组队端口 |
 | 2313 | UDP | df_stun_r 组队端口 |
+
+### 发布新版本
+
+首版为 `v0.0.0`。在 `dof.sh` 中更新 `RELEASE_TAG`，将改动合入并推送到 `master`。在本地准备好完整的 `Game/` 和 `MySQL/`（包括 Git 忽略的文件），登录 GitHub CLI，在干净且已同步的 `master` 上运行 `./release.sh`。脚本会打包、生成清单并发布新的 Latest 版本，保留历史版本。若使用网盘，请同步同一批四个文件。
 
 ## FAQ
 

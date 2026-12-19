@@ -14,6 +14,19 @@ REQUIRED_FILES=(
     Game/usr/lib/channel_hook.so
     Game/usr/lib/libhook.so
     Game/usr/lib/bridge_hook.so
+    Game/home/neople/auction/iteminfo.dat
+    Game/home/neople/point/iteminfo.dat
+    Game/home/neople/game/Hshield.dat
+    Game/home/neople/game/captcha_font/SeoulHangangL.ttf
+    Game/home/neople/game/captcha_font/msgothic.ttc
+    Game/home/neople/game/libantisvrimport.so
+    Game/home/neople/secsvr/gunnersvr/cfg/cfgsdk_config.xml
+    Game/home/neople/secsvr/zergsvr/cfg/cfgsdk_config.xml
+    Game/home/neople/secsvr/zergsvr/cfg/base_cfg/TE0001.dat
+    Game/home/neople/secsvr/zergsvr/cfg/base_cfg/Tenparty.dat
+    Game/home/neople/secsvr/zergsvr/cfg/sanlix/TE0001.dat
+    Game/home/neople/secsvr/zergsvr/cfg/sanlix/TP0001.dat
+    Game/home/neople/secsvr/zergsvr/cfg/sanlix/TS0001.dat
     Game/home/neople/auction/df_auction_r
     Game/home/neople/bridge/df_bridge_r
     Game/home/neople/channel/df_channel_r
@@ -47,7 +60,7 @@ function check_required_files() {
     local missing=0
     local file
     for file in "${REQUIRED_FILES[@]}"; do
-        if [ ! -e "$file" ]; then
+        if [ ! -s "$file" ]; then
             echo "缺少文件: $file"
             missing=1
         fi
@@ -77,7 +90,7 @@ function pack_dir() {
 
 echo "开始打包安装文件: Game.tar.gz、MySQL.tar.gz"
 check_required_files
-rm -f Game.tar.gz MySQL.tar.gz
+rm -f Game.tar.gz MySQL.tar.gz SHA256SUMS
 clean_macos_junk
 
 echo "打包 Game.tar.gz..."
@@ -86,6 +99,11 @@ pack_dir Game Game.tar.gz
 echo "打包 MySQL.tar.gz..."
 pack_dir MySQL MySQL.tar.gz
 
-echo "打包完成: Game.tar.gz、MySQL.tar.gz"
-echo "文件大小:"
-ls -lh Game.tar.gz MySQL.tar.gz
+if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum dof.sh Game.tar.gz MySQL.tar.gz > SHA256SUMS
+else
+    shasum -a 256 dof.sh Game.tar.gz MySQL.tar.gz > SHA256SUMS
+fi
+
+echo "打包完成"
+ls -lh Game.tar.gz MySQL.tar.gz SHA256SUMS

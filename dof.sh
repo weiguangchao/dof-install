@@ -2,10 +2,10 @@
 
 set -e
 
-GITHUB_PROXY="https://ghfast.top/"
-RELEASE_DOWNLOAD_BASE="https://github.com/weiguangchao/dof-install/releases/latest/download"
-GAME_DOWNLOAD_URL="${GITHUB_PROXY}${RELEASE_DOWNLOAD_BASE}/Game.tar.gz"
-MYSQL_DOWNLOAD_URL="${GITHUB_PROXY}${RELEASE_DOWNLOAD_BASE}/MySQL.tar.gz"
+RELEASE_TAG="v0.0.0"
+GITHUB_PROXY="${GITHUB_PROXY-https://ghfast.top/}"
+RELEASE_DOWNLOAD_BASE="https://github.com/weiguangchao/dof-install/releases/download/${RELEASE_TAG}"
+INSTALLER_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 
 # 定义颜色
 RED='\033[0;31m'    # RED
@@ -629,41 +629,48 @@ function change_server_ip() {
     log_success "服务器 IP 已更换为: $server_ip"
 }
 
+# 清单必须与当前脚本匹配，只校验三个约定的文件名。
+function verify_asset() {
+    local name="$1" path="$2" manifest="$BASE_DIR/SHA256SUMS" expected actual
+    [ -f "$path" ] || return 1
+    if [ "$name" = SHA256SUMS ]; then
+        manifest="$path"
+        name=dof.sh
+        path="$INSTALLER_PATH"
+        awk 'NF != 2 || length($1) != 64 || $1 !~ /^[0-9a-f]+$/ {exit 1}
+             {count[$2]++}
+             END {if (NR != 3 || count["dof.sh"] != 1 || count["Game.tar.gz"] != 1 ||
+                      count["MySQL.tar.gz"] != 1) exit 1}' "$manifest" || return 1
+    fi
+    expected=$(awk -v name="$name" '$2 == name {print $1}' "$manifest") || return 1
+    actual=$(sha256sum < "$path") || return 1
+    [ "${actual%% *}" = "$expected" ]
+}
+
+function ensure_asset() {
+    local name="$1" path="$BASE_DIR/$1" tmp proxy
+    verify_asset "$name" "$path" && return 0
+
+    tmp=$(mktemp "$path.XXXXXX") || return 1
+    for proxy in "$GITHUB_PROXY" ""; do
+        log_info "下载并校验 $RELEASE_TAG 的 $name ..."
+        if wget --timeout=30 --tries=2 -O "$tmp" "${proxy}${RELEASE_DOWNLOAD_BASE}/$name" &&
+            verify_asset "$name" "$tmp"; then
+            mv -f "$tmp" "$path"
+            return
+        fi
+    done
+    rm -f "$tmp"
+    log_error "$name 下载或 SHA256 校验失败，请检查网络或提供同一版本的安装文件"
+    return 1
+}
+
 function download_files() {
-    download_mysql
-    download_dofserver
-}
-
-function download_mysql() {
-    if [ -f MySQL.tar.gz ]; then
-        return
-    fi
-
-    cd $BASE_DIR
-    wget "$MYSQL_DOWNLOAD_URL"
-
-    if [ ! -f MySQL.tar.gz ]; then
-        log_error "MySQL.tar.gz下载失败"
-        exit 1
-    fi
-
-    log_info "MySQL.tar.gz下载完成"
-}
-
-function download_dofserver() {
-    if [ -f Game.tar.gz ]; then
-        return
-    fi
-
-    cd $BASE_DIR
-    wget "$GAME_DOWNLOAD_URL"
-
-    if [ ! -f Game.tar.gz ]; then
-        log_error "Game.tar.gz下载失败"
-        exit 1
-    fi
-
-    log_info "Game.tar.gz下载完成"
+    local name
+    ensure_asset SHA256SUMS || return 1
+    for name in "$@"; do
+        ensure_asset "$name" || return 1
+    done
 }
 
 function prepare_dof() {
@@ -683,7 +690,7 @@ function prepare_dof() {
     performance_optimize
     create_swap
     install_yum_dependency
-    download_files
+    download_files MySQL.tar.gz Game.tar.gz || return 1
 
     touch $PREPARE_DOF_FILE
     log_error "==========DOF安装环境初始化成功,按任意键重启=========="
@@ -765,12 +772,15 @@ function read_menu_command() {
     read -p "请输入数字 [0-7]:" num
     case "${num}" in
     1)
+        download_files MySQL.tar.gz Game.tar.gz || return 1
         install_all
         ;;
     2)
+        download_files Game.tar.gz || return 1
         reinstall_game_server
         ;;
     3)
+        download_files MySQL.tar.gz || return 1
         reinstall_database
         ;;
     4)
@@ -800,4 +810,6 @@ function main() {
     read_menu_command
 }
 
-main
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+    main
+fi

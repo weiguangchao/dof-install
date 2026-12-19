@@ -1,0 +1,75 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: 24
+      - name: Check tag, draft and installer files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          gh release view "$VERSION" --json isDraft,targetCommitish,assets |
+            jq -e --arg sha "$GITHUB_SHA" '
+              .isDraft and .targetCommitish == $sha and
+              ([.assets[].name] | sort) == ["Game.tar.gz", "MySQL.tar.gz", "SHA256SUMS", "dof.sh"]'
+          gh release download "$VERSION" --dir "$RUNNER_TEMP/assets"
+          cmp dof.sh "$RUNNER_TEMP/assets/dof.sh"
+          (cd "$RUNNER_TEMP/assets" && sha256sum dof.sh Game.tar.gz MySQL.tar.gz | diff - SHA256SUMS)
+      - name: Test installer and release notes
+        run: |
+          bash tests/downloads.sh
+          bash tests/resume.sh
+          bash tests/release-notes.sh
+          node --test tests/release-notes.test.mjs
+      - name: Write release notes
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPENAI_BASE_URL: ${{ secrets.OPENAI_BASE_URL }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ secrets.OPENAI_MODEL }}
+        run: |
+          previous=$(git describe --tags --abbrev=0 --match 'v*.*.*' "$GITHUB_SHA^" 2>/dev/null || true)
+          if [ -n "$previous" ]; then
+            node scripts/release-notes.mjs \
+              --repository "$GITHUB_REPOSITORY" --tag "$VERSION" --ref "$GITHUB_SHA" \
+              --previous-tag "$previous" --output "$RUNNER_TEMP/notes.md"
+          fi
+          if [ -s "$RUNNER_TEMP/notes.md" ]; then
+            cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Publish verified draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="$RUNNER_TEMP/notes.md"
+          if [ ! -s "$notes" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+              -f tag_name="$VERSION" -f target_commitish="$GITHUB_SHA" --jq .body > "$notes"
+          fi
+          gh release edit "$VERSION" --verify-tag --draft=false --latest --notes-file "$notes"

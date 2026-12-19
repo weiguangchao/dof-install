@@ -13,7 +13,7 @@ YELLOW='\033[0;33m' # YELLOW
 BLUE='\033[0;34m'   # BLUE
 NC='\033[0m'        # NC
 
-MYSQL_DIR="/opt/mysql"
+MYSQL_DIR="/var/lib/mysql"
 DEFAULT_MYSQL_IP="127.0.0.1"
 DEFAULT_MYSQL_PORT="3306"
 ROOT_PASSWORD="123456"
@@ -240,23 +240,6 @@ function install_yum_dependency() {
     log_success "yum依赖安装完成"
 }
 
-function performance_optimize() {
-    # 禁用SELinux
-    if command -v setenforce &>/dev/null && [ -f /etc/selinux/config ]; then
-        setenforce 0 2>/dev/null || true
-        if grep -q "^SELINUX=" /etc/selinux/config; then
-            sed -i 's/^SELINUX=.*/SELINUX=disabled/' /etc/selinux/config
-        else
-            echo "SELINUX=disabled" >>/etc/selinux/config
-        fi
-        log_info "SELinux已禁用"
-    else
-        log_warning "SELinux未安装或已禁用, 跳过"
-    fi
-
-    log_info "系统性能优化完成"
-}
-
 function create_swap() {
     # /proc/swaps 首行为表头，其余行列出已启用的交换分区和交换文件。
     local active_swap
@@ -320,8 +303,7 @@ function remove_mysql() {
     rpm -qa | grep MySQL | xargs -r rpm -e --nodeps || true
 
     rm -rf /etc/my.cnf
-    rm -rf /var/lib/mysql
-    rm -rf $MYSQL_DIR
+    rm -rf "$MYSQL_DIR"
 
     userdel -f mysql || true
     groupdel -f mysql || true
@@ -353,21 +335,33 @@ function remove_database_install_files() {
     log_info "数据库安装文件清理完成"
 }
 
+# 联网安装可能取得旧版模板，实际路径必须与初始化目录一致。
+function render_mysql_config() {
+    sed -e "s/MYSQL_PORT/$DEFAULT_MYSQL_PORT/g" \
+        -e "s|^datadir[[:space:]]*=.*|datadir = $MYSQL_DIR|" \
+        -e "s|^socket[[:space:]]*=.*|socket = $MYSQL_DIR/mysql.sock|" \
+        -e 's|^log-error[[:space:]]*=.*|log-error = /var/log/mysqld.log|'
+}
+
 function init_database() {
     log_info "开始初始化MySQL..."
 
     systemctl daemon-reload
     systemctl stop mysqld
 
-    mkdir -p $MYSQL_DIR/data
-    chmod 755 $MYSQL_DIR
-    chown -R mysql.mysql $MYSQL_DIR
+    install -d -m 751 -o mysql -g mysql "$MYSQL_DIR"
+    # 手动初始化早于 systemd 的启动前脚本，先准备可写的错误日志。
+    touch /var/log/mysqld.log
+    chown mysql:mysql /var/log/mysqld.log
+    chmod 640 /var/log/mysqld.log
 
-    sed -i "s/MYSQL_PORT/$DEFAULT_MYSQL_PORT/g" $BASE_DIR/my.cnf
-    mv -f $BASE_DIR/my.cnf /etc/my.cnf
-
+    render_mysql_config <"$BASE_DIR/my.cnf" >/etc/my.cnf
     chmod 644 /etc/my.cnf
-    chown mysql.mysql /etc/my.cnf
+    rm -f "$BASE_DIR/my.cnf"
+
+    if selinuxenabled; then
+        restorecon /etc/my.cnf "$MYSQL_DIR" /var/log/mysqld.log
+    fi
 
     mysqld --defaults-file=/etc/my.cnf \
         --initialize-insecure \
@@ -399,8 +393,17 @@ function install_game_server() {
     cd $BASE_DIR
     tar -zxvf Game.tar.gz --no-overwrite-dir --no-same-owner
 
-    mv ./usr/lib/* /usr/lib
+    # 解包在 /root，移动文件后按实际安装路径恢复 SELinux 标签。
+    local lib
+    local installed_libs=()
+    for lib in ./usr/lib/*; do
+        mv "$lib" /usr/lib/
+        installed_libs+=("/usr/lib/${lib##*/}")
+    done
     mv ./home/* /home
+    if selinuxenabled; then
+        restorecon -R "$NEOPLE_DIR" "${installed_libs[@]}"
+    fi
 
     chmod +x ./run
     chmod +x ./stop
@@ -706,7 +709,6 @@ function prepare_dof() {
     check_root_user
     check_current_dir
 
-    performance_optimize
     create_swap
     install_yum_dependency
     download_files MySQL.tar.gz Game.tar.gz || return 1

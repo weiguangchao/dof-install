@@ -41,6 +41,7 @@ jobs:
           (cd "$RUNNER_TEMP/assets" && sha256sum dof.sh Game.tar.gz MySQL.tar.gz | diff - SHA256SUMS)
       - name: Test installer and release notes
         run: |
+          bash tests/installer.sh
           bash tests/downloads.sh
           bash tests/resume.sh
           bash tests/release-notes.sh

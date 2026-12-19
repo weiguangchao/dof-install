@@ -68,6 +68,8 @@ GM 用户名: ******** 密码: ********
 
 ### Install Server
 
+The installer preserves the system's SELinux mode. MySQL uses the default data directory `/var/lib/mysql`. Back up your databases before a full install or database reinstall, as both clear this directory. The installer leaves data in the old `/opt/mysql/data` directory in place and does not migrate it.
+
 #### Option 1: Local install
 
 Download `dof.sh`, `Game.tar.gz`, `MySQL.tar.gz`, and `SHA256SUMS` from the same [GitHub release](https://github.com/weiguangchao/dof-install/releases/latest). Upload all four files to `/root` on the server.

@@ -8,6 +8,7 @@ SHA256SUMS
 mysql-community-client-5.7.44-1.el7.x86_64.rpm
 mysql-community-server-5.7.44-1.el7.x86_64.rpm
 mysql-community-libs-5.7.44-1.el7.x86_64.rpm
+mysql-community-libs-compat-5.7.44-1.el7.x86_64.rpm
 mysql-community-common-5.7.44-1.el7.x86_64.rpm
 
 df_stun_r
@@ -32,6 +33,8 @@ libtss_sdk.so.1.0.394
 3N.mhe
 DNFAntiCpX.hsb
 HSPub.key
+Script.pvf
+publickey.pem
 
 TeaEncrypt
 

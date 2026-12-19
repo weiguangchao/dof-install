@@ -73,7 +73,7 @@ GM 用户名: ******** 密码: ********
 从 [GitHub Releases](https://github.com/weiguangchao/dof-install/releases/latest) 下载同一版本的 `dof.sh`、`Game.tar.gz`、`MySQL.tar.gz` 和 `SHA256SUMS`，上传到服务器的 `/root` 目录。
 
 ```bash
-cd /root && sha256sum -c SHA256SUMS && chmod +x ./dof.sh && ./dof.sh
+cd /root && sha256sum -c SHA256SUMS && chmod +x ./dof.sh && ./dof.sh --local
 ```
 
 百度网盘备用链接（Base64，手动同步）。请以 GitHub 上同版本的校验清单为准。
@@ -95,7 +95,7 @@ mv -f dof.sh.new dof.sh &&
 chmod +x ./dof.sh && ./dof.sh
 ```
 
-脚本只下载与自身版本匹配的安装包。重新安装前会校验已有文件，缺失或损坏时会重新下载。升级或回退时，请换用目标版本的脚本和清单，重装前请先备份数据库。
+默认在安装或重装前直接从 GitHub Latest 获取最新的 `SHA256SUMS`，只下载缺失或校验不符的安装包。要使用指定版本，请准备该版本的四个文件，每次运行 `./dof.sh --local`（包括重启后）。重装前请先备份数据库。
 
 ### 启动服务端
 
@@ -129,9 +129,33 @@ cd /root && ./stop
 | 2312 | UDP | df_stun_r 组队端口 |
 | 2313 | UDP | df_stun_r 组队端口 |
 
+### 恢复开发和打包环境
+
+在新电脑上克隆 `main` 后，运行以下命令补齐 Git 忽略的服务端文件、MySQL RPM 和空目录。
+
+```bash
+git clone --branch main https://github.com/weiguangchao/dof-install.git
+cd dof-install
+./resume.sh
+```
+
+脚本从 GitHub Latest 获取 `SHA256SUMS`，复用校验通过的本地安装包或下载缺失的包。它只补齐缺失文件，保留当前分支的代码、配置和已有二进制，最后运行 `./build.sh --check`。需要重新打包时运行 `./build.sh`。
+
+离线恢复时，使用 `./resume.sh --local /path/to/release`。该目录需包含同一版本的 `Game.tar.gz`、`MySQL.tar.gz` 和 `SHA256SUMS`。
+
 ### 发布新版本
 
-首版为 `v0.0.0`。在 `dof.sh` 中更新 `RELEASE_TAG`，将改动合入并推送到 `master`。在本地准备好完整的 `Game/` 和 `MySQL/`（包括 Git 忽略的文件），登录 GitHub CLI，在干净且已同步的 `master` 上运行 `./release.sh`。脚本会打包、生成清单并发布新的 Latest 版本，保留历史版本。若使用网盘，请同步同一批四个文件。
+在仓库的 **Settings → Secrets and variables → Actions** 中配置三个仓库 Secrets，供 GitHub Actions 生成英文发布亮点。
+
+- `OPENAI_BASE_URL` 为兼容 OpenAI 的 API 根地址，例如 `https://api.openai.com/v1`。脚本会追加 `/chat/completions`。
+- `OPENAI_API_KEY` 为该服务的 API 密钥。
+- `OPENAI_MODEL` 为支持 Chat Completions 和 JSON 模式的模型名称。
+
+1. 通过 PR 将待发布的改动合入 `main`。在本地保留完整的 `Game/` 和 `MySQL/`，包括 Git 忽略的文件。
+2. 登录 GitHub CLI，在与远端同步的干净 `main` 上运行 `./release.sh 0.0.1`（也接受 `v0.0.1`）。将示例版本号换成要发布的版本。脚本会本地打包，将四个文件上传到草稿，上传成功后推送版本标签。
+3. 在 [Release 工作流](https://github.com/weiguangchao/dof-install/actions/workflows/release.yml) 查看结果。工作流校验标签、脚本和安装包，运行测试，生成发布说明，再将草稿发布为 Latest。若使用网盘，请在发布完成后同步四个文件。
+
+模型只接收筛选后的提交标题及 PR 标题、描述摘要和改动统计。首版没有上一标签，或模型调用失败、返回内容无效时，工作流会使用 GitHub 自动生成的说明。附件校验或测试失败会保留草稿，不会切换 Latest。
 
 ## FAQ
 

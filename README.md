@@ -73,7 +73,7 @@ GM 用户名: ******** 密码: ********
 Download `dof.sh`, `Game.tar.gz`, `MySQL.tar.gz`, and `SHA256SUMS` from the same [GitHub release](https://github.com/weiguangchao/dof-install/releases/latest). Upload all four files to `/root` on the server.
 
 ```bash
-cd /root && sha256sum -c SHA256SUMS && chmod +x ./dof.sh && ./dof.sh
+cd /root && sha256sum -c SHA256SUMS && chmod +x ./dof.sh && ./dof.sh --local
 ```
 
 The Baidu Netdisk mirror (Base64 link below) is updated manually. Verify its files with the matching GitHub release manifest.
@@ -95,7 +95,7 @@ mv -f dof.sh.new dof.sh &&
 chmod +x ./dof.sh && ./dof.sh
 ```
 
-The installer checks cached packages before reinstalling and downloads missing or invalid files for its own version. To change versions, use the script and manifest from the target release. Back up your database before reinstalling.
+Before installing or reinstalling, the script fetches `SHA256SUMS` directly from the latest GitHub release and downloads only missing or mismatched archives. To use a specific release, provide all four files and run `./dof.sh --local` each time, including after reboot. Back up your database before reinstalling.
 
 ### Start Server
 
@@ -129,9 +129,33 @@ All ports:
 | 2312 | UDP | df_stun_r — party |
 | 2313 | UDP | df_stun_r — party |
 
+### Restore a development checkout
+
+On a new machine, clone `main` and restore the ignored server files, MySQL RPMs and empty directories.
+
+```bash
+git clone --branch main https://github.com/weiguangchao/dof-install.git
+cd dof-install
+./resume.sh
+```
+
+The script fetches `SHA256SUMS` from the latest GitHub release, reuses matching local archives and downloads any others. It fills in missing files, preserves checked-out code, configuration and existing binaries, then runs `./build.sh --check`. Run `./build.sh` to build the archives.
+
+For offline recovery, run `./resume.sh --local /path/to/release` with `Game.tar.gz`, `MySQL.tar.gz` and `SHA256SUMS` from the same release in that directory.
+
 ### Publishing a release
 
-Versions start at `v0.0.0`. Update `RELEASE_TAG` in `dof.sh` and push the merged changes to `master`. Prepare the complete `Game/` and `MySQL/` directories, including ignored files. Sign in to GitHub CLI and run `./release.sh` from a clean, synchronized `master`. It builds the archives and manifest and publishes a new Latest release, keeping earlier versions available. Copy all four files together when updating the mirror.
+Configure three repository secrets under **Settings → Secrets and variables → Actions** for English release highlights.
+
+- `OPENAI_BASE_URL` is the OpenAI-compatible API base, such as `https://api.openai.com/v1`. The script appends `/chat/completions`.
+- `OPENAI_API_KEY` is the API key for that service.
+- `OPENAI_MODEL` selects a model that supports Chat Completions and JSON mode.
+
+1. Merge the changes into `main` through a pull request. Keep the full `Game/` and `MySQL/` directories locally, including ignored files.
+2. Sign in to GitHub CLI and run `./release.sh 0.0.1` from a clean, synchronized `main`. Replace the example version with the desired release number, with or without the `v` prefix. The script builds locally, uploads all four assets to a draft, then pushes the version tag.
+3. Follow the [Release workflow](https://github.com/weiguangchao/dof-install/actions/workflows/release.yml). It verifies the tag, installer and archives, runs the tests, generates notes and publishes the draft as Latest. Update the mirror with all four files once publishing finishes.
+
+The model receives filtered commit subjects, PR titles, excerpts and change statistics. The first release and releases with failed or invalid model responses use GitHub-generated notes. If asset verification or tests fail, the draft stays unpublished and Latest stays unchanged.
 
 ## FAQ
 

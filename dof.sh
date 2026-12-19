@@ -2,9 +2,8 @@
 
 set -e
 
-RELEASE_TAG="v0.0.0"
-GITHUB_PROXY="${GITHUB_PROXY-https://ghfast.top/}"
-RELEASE_DOWNLOAD_BASE="https://github.com/weiguangchao/dof-install/releases/download/${RELEASE_TAG}"
+RELEASE_DOWNLOAD_BASE="https://github.com/weiguangchao/dof-install/releases/latest/download"
+LOCAL_INSTALL=0
 INSTALLER_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 
 # 定义颜色
@@ -208,8 +207,20 @@ function check_disk_space() {
 function install_yum_dependency() {
     log_info "开始安装yum依赖..."
 
-    # mv /etc/yum.repos.d/CentOS-Base.repo /etc/yum.repos.d/CentOS-Base.repo.bak
-    # curl -o /etc/yum.repos.d/CentOS-Base.repo https://mirrors.aliyun.com/repo/Centos-7.repo
+    local repo_file="/etc/yum.repos.d/CentOS-Base.repo"
+    local repo_tmp
+    repo_tmp=$(mktemp "${repo_file}.XXXXXX")
+    if ! curl -fsSL -o "$repo_tmp" https://mirrors.aliyun.com/repo/Centos-7.repo; then
+        rm -f "$repo_tmp"
+        log_error "下载阿里云 Yum 源配置失败"
+        return 1
+    fi
+    if [ -f "$repo_file" ] && [ ! -f "${repo_file}.bak" ]; then
+        mv "$repo_file" "${repo_file}.bak"
+    fi
+    chmod 644 "$repo_tmp"
+    mv -f "$repo_tmp" "$repo_file"
+
     yum clean all
     yum makecache
 
@@ -247,16 +258,23 @@ function performance_optimize() {
 }
 
 function create_swap() {
+    # /proc/swaps 首行为表头，其余行列出已启用的交换分区和交换文件。
+    local active_swap
+    active_swap=$(awk 'NR > 1 && NF {print $1; exit}' /proc/swaps) || return 1
+    if [ -n "$active_swap" ]; then
+        log_info "系统已启用 swap ($active_swap)，跳过配置"
+        return 0
+    fi
+    if [ -e "$SWAP_FILE" ] || [ -L "$SWAP_FILE" ]; then
+        log_warning "$SWAP_FILE 已存在，保留原文件并跳过 swap 配置"
+        return 0
+    fi
+
     # 当前内存大小
     local memory=$(free -m | awk '/^Mem:/{print $2}')
     # 内存 > 6GB
     if [ $memory -ge $((6 * 1024)) ]; then
         log_warning "内存 > 6GB, 无需设置swap分区"
-        return
-    fi
-
-    if [ -n "$(swapon --show)" ]; then
-        log_warning "swap分区已存在, 无需进行设置"
         return
     fi
 
@@ -268,12 +286,6 @@ function create_swap() {
     if [ $memory -ge $((4 * 1024)) ]; then
         swap_size=$((4 * 1024))
         vm_swappiness=75
-    fi
-
-    # 如果swap文件已存在，先删除
-    if [ -f "$SWAP_FILE" ]; then
-        log_warning "检测到已存在的swap文件, 正在删除..."
-        rm -rf "$SWAP_FILE"
     fi
 
     log_info "创建swap文件$SWAP_FILE, 大小${swap_size_formatted}..."
@@ -324,6 +336,7 @@ function install_mysql() {
 
     rpm -ivh mysql-community-common-5.7.44-1.el7.x86_64.rpm
     rpm -ivh mysql-community-libs-5.7.44-1.el7.x86_64.rpm
+    rpm -ivh mysql-community-libs-compat-5.7.44-1.el7.x86_64.rpm
     rpm -ivh mysql-community-client-5.7.44-1.el7.x86_64.rpm
     rpm -ivh mysql-community-server-5.7.44-1.el7.x86_64.rpm
 
@@ -333,6 +346,7 @@ function install_mysql() {
 function remove_database_install_files() {
     rm -rf $BASE_DIR/mysql-community-common-5.7.44-1.el7.x86_64.rpm
     rm -rf $BASE_DIR/mysql-community-libs-5.7.44-1.el7.x86_64.rpm
+    rm -rf $BASE_DIR/mysql-community-libs-compat-5.7.44-1.el7.x86_64.rpm
     rm -rf $BASE_DIR/mysql-community-client-5.7.44-1.el7.x86_64.rpm
     rm -rf $BASE_DIR/mysql-community-server-5.7.44-1.el7.x86_64.rpm
 
@@ -346,7 +360,6 @@ function init_database() {
     systemctl stop mysqld
 
     mkdir -p $MYSQL_DIR/data
-    mkdir -p $MYSQL_DIR/base
     chmod 755 $MYSQL_DIR
     chown -R mysql.mysql $MYSQL_DIR
 
@@ -629,47 +642,53 @@ function change_server_ip() {
     log_success "服务器 IP 已更换为: $server_ip"
 }
 
-# 清单必须与当前脚本匹配，只校验三个约定的文件名。
+# 联网安装每次刷新清单，同一次安装中的所有包都按这份清单校验。
 function verify_asset() {
-    local name="$1" path="$2" manifest="$BASE_DIR/SHA256SUMS" expected actual
+    local name="$1" path="$2" expected actual
     [ -f "$path" ] || return 1
     if [ "$name" = SHA256SUMS ]; then
-        manifest="$path"
-        name=dof.sh
-        path="$INSTALLER_PATH"
         awk 'NF != 2 || length($1) != 64 || $1 !~ /^[0-9a-f]+$/ {exit 1}
              {count[$2]++}
              END {if (NR != 3 || count["dof.sh"] != 1 || count["Game.tar.gz"] != 1 ||
-                      count["MySQL.tar.gz"] != 1) exit 1}' "$manifest" || return 1
+                      count["MySQL.tar.gz"] != 1) exit 1}' "$path"
+        return
     fi
-    expected=$(awk -v name="$name" '$2 == name {print $1}' "$manifest") || return 1
+    expected=$(awk -v name="$name" '$2 == name {print $1}' "$BASE_DIR/SHA256SUMS") || return 1
     actual=$(sha256sum < "$path") || return 1
     [ "${actual%% *}" = "$expected" ]
 }
 
-function ensure_asset() {
-    local name="$1" path="$BASE_DIR/$1" tmp proxy
-    verify_asset "$name" "$path" && return 0
-
+function download_asset() {
+    local name="$1" path="$BASE_DIR/$1" tmp
     tmp=$(mktemp "$path.XXXXXX") || return 1
-    for proxy in "$GITHUB_PROXY" ""; do
-        log_info "下载并校验 $RELEASE_TAG 的 $name ..."
-        if wget --timeout=30 --tries=2 -O "$tmp" "${proxy}${RELEASE_DOWNLOAD_BASE}/$name" &&
-            verify_asset "$name" "$tmp"; then
-            mv -f "$tmp" "$path"
-            return
-        fi
-    done
+    log_info "从 GitHub 最新 Release 下载并校验 $name ..."
+    if wget --timeout=30 --tries=2 -O "$tmp" "$RELEASE_DOWNLOAD_BASE/$name" &&
+        verify_asset "$name" "$tmp" && mv -f "$tmp" "$path"; then
+        return 0
+    fi
     rm -f "$tmp"
-    log_error "$name 下载或 SHA256 校验失败，请检查网络或提供同一版本的安装文件"
+    log_error "$name 下载或校验失败，请检查网络后重试"
     return 1
 }
 
 function download_files() {
     local name
-    ensure_asset SHA256SUMS || return 1
+    if [ "$LOCAL_INSTALL" -eq 1 ]; then
+        if ! verify_asset SHA256SUMS "$BASE_DIR/SHA256SUMS" || ! verify_asset dof.sh "$INSTALLER_PATH"; then
+            log_error "本地校验清单缺失、格式错误或与 dof.sh 不匹配"
+            return 1
+        fi
+    else
+        download_asset SHA256SUMS || return 1
+    fi
+
     for name in "$@"; do
-        ensure_asset "$name" || return 1
+        verify_asset "$name" "$BASE_DIR/$name" && continue
+        if [ "$LOCAL_INSTALL" -eq 1 ]; then
+            log_error "本地 $name 缺失或 SHA256 校验失败"
+            return 1
+        fi
+        download_asset "$name" || return 1
     done
 }
 
@@ -804,6 +823,12 @@ function read_menu_command() {
 }
 
 function main() {
+    if [ "$#" -eq 1 ] && [ "$1" = --local ]; then
+        LOCAL_INSTALL=1
+    elif [ "$#" -ne 0 ]; then
+        log_error "用法: ./dof.sh [--local]"
+        return 1
+    fi
     prepare_dof
     echo_banner
     echo_menu
@@ -811,5 +836,5 @@ function main() {
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
-    main
+    main "$@"
 fi

@@ -45,7 +45,8 @@ cd /home/neople/channel
 chmod -R 755 *
 rm -f /home/neople/channel/pid/*.pid
 rm -rf /home/neople/channel/log/*
-LD_PRELOAD=/lib/channel_hook.so:/lib/libhook.so ./df_channel_r channel start &
+./df_channel_r channel start &
+# LD_PRELOAD=/lib/channel_hook.so:/lib/libhook.so ./df_channel_r channel start &
 log_success "================================Channel 	Srv Start"
 
 sleep 2
@@ -69,14 +70,16 @@ cd /home/neople/manager
 chmod -R 755 *
 rm -f /home/neople/manager/pid/*.pid
 rm -rf /home/neople/manager/log/*
-LD_PRELOAD=/lib/libhook.so ./df_manager_r manager start &
+./df_manager_r manager start &
+# LD_PRELOAD=/lib/libhook.so ./df_manager_r manager start &
 
 sleep 2
 cd /home/neople/bridge
 chmod -R 755 *
 rm -f /home/neople/bridge/pid/*.pid
 rm -rf /home/neople/bridge/log/*
-LD_PRELOAD=/lib/bridge_hook.so:/lib/libhook.so ./df_bridge_r bridge start &
+./df_bridge_r bridge start &
+# LD_PRELOAD=/lib/bridge_hook.so:/lib/libhook.so ./df_bridge_r bridge start &
 
 # 决斗场
 # sleep 2
@@ -91,7 +94,8 @@ cd /home/neople/coserver
 chmod -R 755 *
 rm -f /home/neople/coserver/pid/*.pid
 rm -rf /home/neople/coserver/log/*
-LD_PRELOAD=/lib/libhook.so ./df_coserver_r coserver start &
+./df_coserver_r coserver start &
+# LD_PRELOAD=/lib/libhook.so ./df_coserver_r coserver start &
 log_success "================================Common 	Srv Start"
 
 # 拍卖行
@@ -117,14 +121,16 @@ cd /home/neople/dbmw_mnt
 chmod -R 755 *
 rm -f /home/neople/dbmw_mnt/pid/*.pid
 rm -rf /home/neople/dbmw_mnt/log/*
-LD_PRELOAD=/lib/libhook.so ./df_dbmw_r dbmw_mnt start &
+./df_dbmw_r dbmw_mnt start &
+# LD_PRELOAD=/lib/libhook.so ./df_dbmw_r dbmw_mnt start &
 
 sleep 2
 cd /home/neople/dbmw_stat
 chmod -R 755 *
 rm -f /home/neople/dbmw_stat/pid/*.pid
 rm -rf /home/neople/dbmw_stat/log/*
-LD_PRELOAD=/lib/libhook.so ./df_dbmw_r dbmw_stat start &
+./df_dbmw_r dbmw_stat start &
+# LD_PRELOAD=/lib/libhook.so ./df_dbmw_r dbmw_stat start &
 
 # 工会
 # sleep 2
@@ -132,6 +138,7 @@ LD_PRELOAD=/lib/libhook.so ./df_dbmw_r dbmw_stat start &
 # chmod -R 755 *
 # rm -f /home/neople/dbmw_guild/pid/*.pid
 # rm -rf /home/neople/dbmw_guild/log/*
+# ./df_dbmw_r dbmw_guild start &
 # LD_PRELOAD=/lib/libhook.so ./df_dbmw_r dbmw_guild start &
 
 # 公会
@@ -140,6 +147,7 @@ LD_PRELOAD=/lib/libhook.so ./df_dbmw_r dbmw_stat start &
 # chmod 755 *
 # rm -f /home/neople/guild/pid/*.pid
 # rm -rf /home/neople/guild/log/*.*
+# ./df_guild_r guild start &
 # LD_PRELOAD=/lib/libhook.so ./df_guild_r guild start &
 
 sleep 2
@@ -147,14 +155,16 @@ cd /home/neople/monitor
 chmod -R 755 *
 rm -f /home/neople/monitor/pid/*.pid
 rm -rf /home/neople/monitor/log/*
-LD_PRELOAD=/lib/libhook.so ./df_monitor_r monitor start &
+./df_monitor_r monitor start &
+# LD_PRELOAD=/lib/libhook.so ./df_monitor_r monitor start &
 
 sleep 2
 cd /home/neople/statics
 chmod -R 755 *
 rm -f /home/neople/statics/pid/*.pid
 rm -rf /home/neople/statics/log/*
-LD_PRELOAD=/lib/libhook.so ./df_statics_r statics start &
+./df_statics_r statics start &
+# LD_PRELOAD=/lib/libhook.so ./df_statics_r statics start &
 log_success "================================App 		Srv Start"
 
 #TP
@@ -180,7 +190,7 @@ cd /home/neople/game
 chmod -R 755 *
 rm -rf /home/neople/game/log/*
 rm -rf /home/neople/game/pid/*
-# ./df_game_r siroco11 start &
+./df_game_r siroco11 start &
 # LD_PRELOAD=/dp2/libdp2pre.so ./df_game_r siroco11 start &
-LD_PRELOAD=/lib/libhook.so ./df_game_r siroco11 start &
+# LD_PRELOAD=/lib/libhook.so ./df_game_r siroco11 start &
 log_success "================================Game 		Srv Start"

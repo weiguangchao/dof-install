@@ -68,6 +68,8 @@ GM 用户名: ******** 密码: ********
 
 ### 安装服务端
 
+安装脚本保留系统的 SELinux 模式。MySQL 使用默认数据目录 `/var/lib/mysql`。一键搭建和重装数据库会清空该目录，请先备份。旧版 `/opt/mysql/data` 的数据不会自动迁移。
+
 #### 方案一(本地安装)
 
 从 [GitHub Releases](https://github.com/weiguangchao/dof-install/releases/latest) 下载同一版本的 `dof.sh`、`Game.tar.gz`、`MySQL.tar.gz` 和 `SHA256SUMS`，上传到服务器的 `/root` 目录。

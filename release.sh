@@ -41,8 +41,8 @@ fi
 ./build.sh
 check_main_branch
 gh release create "$TAG" "${ASSETS[@]}" --repo "$REPO" \
-    --draft --target "$commit" --title "dof-install $TAG" --notes "正在等待 GitHub Actions 校验安装文件。"
+    --draft --target "$commit" --title "dof-install $TAG" --notes "正在等待 GitHub Actions 校验安装文件并构建 Docker 镜像。"
 
 git push origin "$commit:refs/tags/$TAG"
-echo "草稿已上传，GitHub Actions 将校验并发布 $TAG"
+echo "草稿已上传，GitHub Actions 将校验并发布 $TAG 至 GitHub Release 与 Docker Hub"
 echo "https://github.com/$REPO/actions/workflows/release.yml"

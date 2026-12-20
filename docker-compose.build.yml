@@ -1,0 +1,8 @@
+services:
+  dof:
+    image: ${DOF_IMAGE:-dof-install:local}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        CENTOS_MIRROR: ${CENTOS_MIRROR:-http://vault.centos.org}

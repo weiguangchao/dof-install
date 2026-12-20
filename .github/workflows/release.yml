@@ -15,7 +15,9 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
+    outputs:
+      image_id: ${{ steps.push.outputs.image_id }}
     env:
       VERSION: ${{ github.ref_name }}
     steps:
@@ -26,11 +28,17 @@ jobs:
       - uses: actions/setup-node@v7.0.0
         with:
           node-version: 24
-      - name: Check tag, draft and installer files
+      - name: Check tag, draft, installer files and Docker Hub secrets
         env:
           GH_TOKEN: ${{ github.token }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo "Missing DOCKERHUB_USERNAME or DOCKERHUB_TOKEN repository secret" >&2
+            exit 1
+          fi
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main
           gh release view "$VERSION" --json isDraft,targetCommitish,assets |
             jq -e --arg sha "$GITHUB_SHA" '
@@ -39,13 +47,57 @@ jobs:
           gh release download "$VERSION" --dir "$RUNNER_TEMP/assets"
           cmp dof.sh "$RUNNER_TEMP/assets/dof.sh"
           (cd "$RUNNER_TEMP/assets" && sha256sum dof.sh Game.tar.gz MySQL.tar.gz | diff - SHA256SUMS)
-      - name: Test installer and release notes
+      - name: Test installer, Docker files and release notes
         run: |
           bash tests/installer.sh
           bash tests/downloads.sh
           bash tests/resume.sh
+          bash tests/docker.sh
           bash tests/release-notes.sh
           node --test tests/release-notes.test.mjs
+      - name: Build and smoke-test Docker image
+        run: |
+          cp "$RUNNER_TEMP/assets/Game.tar.gz" "$RUNNER_TEMP/assets/MySQL.tar.gz" .
+          DOCKER_BUILDKIT=1 docker build \
+            --platform linux/amd64 \
+            --build-arg "VERSION=$VERSION" \
+            -t "dof-install:ci-test" .
+          docker run --rm dof-install:ci-test bash -euo pipefail -c '
+            test ! -e /home/neople/game/Script.pvf
+            test ! -e /home/neople/game/df_game_r
+            test ! -e /home/neople/game/publickey.pem
+            mysqld --version | grep -q "5.7.44"
+            test -f /usr/share/GeoIP/GeoIP.dat
+            for binary in /home/neople/channel/df_channel_r /home/neople/bridge/df_bridge_r; do
+              deps="$(ldd "$binary")"
+              [[ "$deps" != *"not found"* ]]
+            done
+          '
+          cid="$(docker run -d -e DOF_SKIP_GAME=1 -e PUBLIC_IP=127.0.0.1 dof-install:ci-test)"
+          trap 'docker rm -fv "$cid" >/dev/null 2>&1 || true' EXIT
+          ready=0
+          for _ in $(seq 1 60); do
+            if docker exec "$cid" test -f /var/lib/mysql/.dof_initialized 2>/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            docker logs "$cid" >&2 || true
+            exit 1
+          fi
+          docker exec "$cid" dof-ctl gm >/dev/null
+          docker exec "$cid" dof-ctl backup
+          docker exec "$cid" grep -q 'PROCEDURE .*sp_game_channel' /data/dof_backup.sql
+          docker exec "$cid" bash -euo pipefail -c '
+            MYSQL_PWD=123456 mysql --socket=/var/lib/mysql/mysql.sock -uroot -e "
+              select count(*) from d_taiwan.db_connect;
+              describe taiwan_cain.cube_premium;
+            "
+          '
+          docker stop -t 30 "$cid"
+          test "$(docker inspect -f '{{.State.ExitCode}}' "$cid")" = 0
       - name: Write release notes
         continue-on-error: true
         timeout-minutes: 5
@@ -64,7 +116,7 @@ jobs:
           if [ -s "$RUNNER_TEMP/notes.md" ]; then
             cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
           fi
-      - name: Publish verified draft
+      - name: Prepare fallback notes if needed
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -73,4 +125,56 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
               -f tag_name="$VERSION" -f target_commitish="$GITHUB_SHA" --jq .body > "$notes"
           fi
-          gh release edit "$VERSION" --verify-tag --draft=false --latest --notes-file "$notes"
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Push versioned images to Docker Hub
+        id: push
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: |
+          repo="${DOCKERHUB_USERNAME,,}/dof-install"
+          image_id="$(docker image inspect --format '{{.Id}}' dof-install:ci-test)"
+          test -n "$image_id"
+          semver="${VERSION#v}"
+          for tag in "$semver" "$VERSION"; do
+            docker tag dof-install:ci-test "${repo}:${tag}"
+            docker push "${repo}:${tag}"
+          done
+          echo "image_id=$image_id" >> "$GITHUB_OUTPUT"
+      - name: Publish verified draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release edit "$VERSION" --verify-tag --draft=false --latest --notes-file "$RUNNER_TEMP/notes.md"
+
+  docker-latest:
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Promote the verified image while this is the latest GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          VERSION: ${{ github.ref_name }}
+          IMAGE_ID: ${{ needs.release.outputs.image_id }}
+        run: |
+          repo="${DOCKERHUB_USERNAME,,}/dof-install"
+          docker pull "$repo:$VERSION"
+          test "$(docker image inspect --format '{{.Id}}' "$repo:$VERSION")" = "$IMAGE_ID"
+          current="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          if [ "$current" != "$VERSION" ]; then
+            echo "Skipping Docker latest because GitHub Latest is now $current."
+            exit 0
+          fi
+          docker tag "$IMAGE_ID" "$repo:latest"
+          docker push "$repo:latest"

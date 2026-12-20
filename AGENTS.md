@@ -11,6 +11,8 @@ dof 游戏服务端一键安装脚本
 
 - `Game/` — 服务端程序
 - `MySQL/` — 数据库安装文件
+- `docker/` — Docker 启动入口与管理脚本
+- `Dockerfile`、`docker-compose.yml`、`docker-compose.build.yml` — Docker 镜像构建与部署配置
 - `dof.sh` — 安装脚本
 - `resume.sh` — 从 Release 补齐 Git 忽略的文件和空目录，恢复本地开发和打包环境
 

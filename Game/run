@@ -23,6 +23,40 @@ function log_info() {
     echo -e "${BLUE}$1${NC}"
 }
 
+function ensure_auction_tables() {
+    local cfg="$1"
+    local db_host db_port db_user db_name ym_cur ym_next ym sql
+
+    if [ ! -f "$cfg" ] || ! command -v mysql >/dev/null 2>&1; then
+        return 0
+    fi
+
+    db_host=$(awk -F= '/^[[:space:]]*auction_db_ip[[:space:]]*=/{gsub(/[[:space:]\r]/,"",$2); print $2; exit}' "$cfg")
+    db_port=$(awk -F= '/^[[:space:]]*auction_db_port[[:space:]]*=/{gsub(/[[:space:]\r]/,"",$2); print $2; exit}' "$cfg")
+    db_user=$(awk -F= '/^[[:space:]]*auction_db_acc[[:space:]]*=/{gsub(/[[:space:]\r]/,"",$2); print $2; exit}' "$cfg")
+    db_name=$(awk -F= '/^[[:space:]]*auction_db_name[[:space:]]*=/{gsub(/[[:space:]\r]/,"",$2); print $2; exit}' "$cfg")
+
+    db_host="${db_host:-127.0.0.1}"
+    db_port="${db_port:-3306}"
+    db_user="${db_user:-game}"
+    if [ -z "$db_name" ]; then
+        return 0
+    fi
+
+    ym_cur=$(date +%Y%m)
+    ym_next=$(date -d "$(date +%Y-%m-01) +1 month" +%Y%m 2>/dev/null || true)
+
+    sql=""
+    for ym in $ym_cur $ym_next; do
+        sql="${sql}CREATE TABLE IF NOT EXISTS \`auction_history_${ym}\` LIKE \`auction_history\`;"
+        sql="${sql}CREATE TABLE IF NOT EXISTS \`auction_history_buyer_${ym}\` LIKE \`auction_history_buyer\`;"
+    done
+
+    if ! MYSQL_PWD='uu5!^%jg' mysql -h "$db_host" -P "$db_port" -u "$db_user" "$db_name" -e "$sql" >/dev/null 2>&1; then
+        log_warning "自动补齐 ${db_name} 拍卖行月表(${ym_cur}/${ym_next})失败，请检查 MySQL 连接"
+    fi
+}
+
 clear
 
 # 检查pvf
@@ -82,12 +116,12 @@ rm -rf /home/neople/bridge/log/*
 # LD_PRELOAD=/lib/bridge_hook.so:/lib/libhook.so ./df_bridge_r bridge start &
 
 # 决斗场
-# sleep 2
-# cd /home/neople/community
-# chmod -R 755 *
-# rm -f /home/neople/community/pid/*.pid
-# rm -rf /home/neople/community/log/*
-# ./df_community_r community start &
+sleep 2
+cd /home/neople/community
+chmod -R 755 *
+rm -f /home/neople/community/pid/*.pid
+rm -rf /home/neople/community/log/*
+./df_community_r community start &
 
 sleep 2
 cd /home/neople/coserver
@@ -99,22 +133,24 @@ rm -rf /home/neople/coserver/log/*
 log_success "================================Common 	Srv Start"
 
 # 拍卖行
-# sleep 2
-# cd /home/neople/auction
-# chmod 755 *
-# rm -f /home/neople/auction/pid/*.pid
-# rm -rf /home/neople/auction/log/*.*
-# ./df_auction_r ./cfg/auction.cfg start ./df_auction_r &
-# echo "================================Auction 	Srv Start"
+sleep 2
+cd /home/neople/auction
+chmod -R 755 *
+rm -f /home/neople/auction/pid/*.pid
+rm -rf /home/neople/auction/log/*
+ensure_auction_tables /home/neople/auction/cfg/auction.cfg
+./df_auction_r ./cfg/auction.cfg start ./df_auction_r &
+log_success "================================Auction 	Srv Start"
 
 # 金币寄存
-# sleep 2
-# cd /home/neople/point
-# chmod 755 *
-# rm -f /home/neople/point/pid/*.pid
-# rm -rf /home/neople/point/log/*.*
-# ./df_point_r ./cfg/point.cfg start df_point_r &
-# echo "================================Point 	Srv Start"
+sleep 2
+cd /home/neople/point
+chmod -R 755 *
+rm -f /home/neople/point/pid/*.pid
+rm -rf /home/neople/point/log/*
+ensure_auction_tables /home/neople/point/cfg/point.cfg
+./df_point_r ./cfg/point.cfg start df_point_r &
+log_success "================================Point 		Srv Start"
 
 sleep 2
 cd /home/neople/dbmw_mnt
@@ -133,21 +169,21 @@ rm -rf /home/neople/dbmw_stat/log/*
 # LD_PRELOAD=/lib/libhook.so ./df_dbmw_r dbmw_stat start &
 
 # 工会
-# sleep 2
-# cd /home/neople/dbmw_guild
-# chmod -R 755 *
-# rm -f /home/neople/dbmw_guild/pid/*.pid
-# rm -rf /home/neople/dbmw_guild/log/*
-# ./df_dbmw_r dbmw_guild start &
+sleep 2
+cd /home/neople/dbmw_guild
+chmod -R 755 *
+rm -f /home/neople/dbmw_guild/pid/*.pid
+rm -rf /home/neople/dbmw_guild/log/*
+./df_dbmw_r dbmw_guild start &
 # LD_PRELOAD=/lib/libhook.so ./df_dbmw_r dbmw_guild start &
 
 # 公会
-# sleep 2
-# cd /home/neople/guild
-# chmod 755 *
-# rm -f /home/neople/guild/pid/*.pid
-# rm -rf /home/neople/guild/log/*.*
-# ./df_guild_r guild start &
+sleep 2
+cd /home/neople/guild
+chmod -R 755 *
+rm -f /home/neople/guild/pid/*.pid
+rm -rf /home/neople/guild/log/*
+./df_guild_r guild start &
 # LD_PRELOAD=/lib/libhook.so ./df_guild_r guild start &
 
 sleep 2

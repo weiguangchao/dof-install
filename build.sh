@@ -8,6 +8,7 @@ cd "$ROOT_DIR"
 REQUIRED_FILES=(
     Game/TeaEncrypt
     Game/run
+    Game/run1
     Game/stop
     Game/GameRestart
     Game/usr/lib/libnxencryption.so

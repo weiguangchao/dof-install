@@ -169,7 +169,7 @@ Configure three repository secrets under **Settings â†’ Secrets and variables â†
 2. Sign in to GitHub CLI and run `./release.sh 0.0.1` from a clean, synchronized `main`. Replace the example version with the desired release number, with or without the `v` prefix. The script builds locally, uploads all four assets to a draft, then pushes the version tag.
 3. Follow the [Release workflow](https://github.com/weiguangchao/dof-install/actions/workflows/release.yml). It verifies the tag, installer and archives, runs the tests, generates notes and publishes the draft as Latest. Update the mirror with all four files once publishing finishes.
 
-The model receives filtered commit subjects, PR titles, excerpts and change statistics. The first release and releases with failed or invalid model responses use GitHub-generated notes. If asset verification or tests fail, the draft stays unpublished and Latest stays unchanged.
+The model receives filtered commit subjects, PR titles, excerpts and change statistics. The first release summarizes changes from the first commit. A failed or invalid model response is retried up to three attempts in total; if all fail, the workflow shows a warning and uses GitHub-generated notes. If asset verification or tests fail, the draft stays unpublished and Latest stays unchanged.
 
 ## FAQ
 

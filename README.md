@@ -102,11 +102,23 @@ Before installing or reinstalling, the script fetches `SHA256SUMS` directly from
 
 ### Start Server
 
+Two startup scripts are installed under `/root`:
+
+- **Full startup (`./run`)**: Launches all 19 service commands (`zergsvr` exits after initializing its pipe when no config center is configured, leaving 18 steady-state game services including auction house, point/cera exchange, guild, community/PvP arena, relay, and STUN) and automatically creates the current and next month's auction history tables. Recommended for machines with 6 GB+ RAM or when all features are needed.
+
 ```bash
 cd /root && ./run
 ```
 
+- **Minimal single-player startup (`./run1`)**: Starts only the 5 core processes required to log in and enter channels (`df_channel_r`, `df_bridge_r`, `df_monitor_r`, `secagent`, `df_game_r`). Boots faster and uses less memory/Swap; omits auction, guild, PvP arena, and P2P relay/STUN.
+
+```bash
+cd /root && ./run1
+```
+
 ### Stop Server
+
+Stops all game server processes (applicable to both `./run` and `./run1`) and cleans up `.pid` files. Run `./stop` before switching between `./run` and `./run1`.
 
 ```bash
 cd /root && ./stop
@@ -232,7 +244,7 @@ Configure repository secrets under **Settings → Secrets and variables → Acti
 2. Sign in to GitHub CLI and run `./release.sh 0.0.1` from a clean, synchronized `main`. Replace the example version with the desired release number, with or without the `v` prefix. The script builds locally, uploads all four assets to a draft, then pushes the version tag.
 3. Follow the [Release workflow](https://github.com/weiguangchao/dof-install/actions/workflows/release.yml). It verifies the tag, installer and archives, runs the tests, builds and smoke-tests the Docker image, generates release notes, pushes `<version>` and `v<version>` to Docker Hub, publishes the GitHub Release draft as Latest, then updates Docker Hub’s `latest`. Update the mirror with all four files once publishing finishes.
 
-The model receives filtered commit subjects, PR titles, excerpts and change statistics. The first release and releases with failed or invalid model responses use GitHub-generated notes. If asset verification, tests, or the Docker build or versioned push fails, the draft stays unpublished and Latest stays unchanged.
+The model receives filtered commit subjects, PR titles, excerpts and change statistics. The first release summarizes changes from the first commit. A failed or invalid model response is retried up to three attempts in total; if all fail, the workflow shows a warning and uses GitHub-generated notes. If asset verification, tests, or the Docker build or versioned push fails, the draft stays unpublished and Latest stays unchanged.
 
 ## FAQ
 

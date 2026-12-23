@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   assembleNotes, buildSummaryInput, countContributors, formatSummary,
-  readHighlightsResponse, releaseEntries, releaseHeader, summarize,
+  readHighlightsResponse, releaseEntries, releaseHeader, summarize, summarizeEntries,
 } from "../scripts/release-notes.mjs";
 
 const highlight = { label: "Offline setup", detail: "Use local packages.", commits: [1] };
@@ -34,6 +34,41 @@ test("missing credentials, HTTP errors and incomplete answers cannot produce not
   assert.equal(readHighlightsResponse(response([{ ...highlight, commits: ["1"] }])), null);
   assert.equal(readHighlightsResponse(response([{ ...highlight, label: "<details>" }])), null);
   assert.equal(readHighlightsResponse({ choices: [{ finish_reason: "stop", message: { content: "{" } }] }), null);
+});
+
+test("retry unusable answers, then fail once attempts run out", async () => {
+  const entries = [{ subject: "feat: offline setup", authorName: "Alice" }];
+  const reply = (commits) => ({ ok: true, json: async () => response([{ ...highlight, commits }]) });
+  const replies = [{ ok: false, status: 503 }, reply(["[1]"]), reply([1])];
+  const recovering = async () => replies.shift();
+  assert.equal(await summarizeEntries(entries, config, recovering, 0), "- **Offline setup.** Use local packages.");
+  assert.equal(replies.length, 0);
+  let calls = 0;
+  const failing = async () => {
+    calls += 1;
+    return reply([99]);
+  };
+  await assert.rejects(summarizeEntries(entries, config, failing, 0), /unusable highlights/);
+  assert.equal(calls, 3);
+
+  const empty = async () => ({ ok: true, json: async () => response([]) });
+  assert.equal(await summarizeEntries(entries, config, empty, 0), "");
+  await assert.rejects(
+    summarizeEntries(entries, { ...config, firstRelease: true }, empty, 0),
+    /unusable highlights/
+  );
+});
+
+test("tell the model when there is no earlier version", async () => {
+  const prompts = [];
+  const fetchMock = async (_url, init) => {
+    prompts.push(init.body);
+    return { ok: true, json: async () => response([highlight]) };
+  };
+  await summarize("[1] feat: a", { ...config, firstRelease: true }, fetchMock);
+  await summarize("[1] feat: a", config, fetchMock);
+  assert.match(prompts[0], /This is the first release/);
+  assert.doesNotMatch(prompts[1], /This is the first release/);
 });
 
 test("credit PR authors once, filter internal work, and count only uncovered fixes", () => {

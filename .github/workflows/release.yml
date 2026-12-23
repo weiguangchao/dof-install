@@ -47,6 +47,7 @@ jobs:
           bash tests/release-notes.sh
           node --test tests/release-notes.test.mjs
       - name: Write release notes
+        id: notes
         continue-on-error: true
         timeout-minutes: 5
         env:
@@ -56,14 +57,17 @@ jobs:
           OPENAI_MODEL: ${{ secrets.OPENAI_MODEL }}
         run: |
           previous=$(git describe --tags --abbrev=0 --match 'v*.*.*' "$GITHUB_SHA^" 2>/dev/null || true)
-          if [ -n "$previous" ]; then
-            node scripts/release-notes.mjs \
-              --repository "$GITHUB_REPOSITORY" --tag "$VERSION" --ref "$GITHUB_SHA" \
-              --previous-tag "$previous" --output "$RUNNER_TEMP/notes.md"
-          fi
-          if [ -s "$RUNNER_TEMP/notes.md" ]; then
-            cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          node scripts/release-notes.mjs \
+            --repository "$GITHUB_REPOSITORY" --tag "$VERSION" --ref "$GITHUB_SHA" \
+            ${previous:+--previous-tag "$previous"} --output "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Warn about missing highlights
+        if: ${{ steps.notes.outcome == 'failure' }}
+        run: |
+          message="Highlights failed, so $VERSION uses GitHub's generated notes. See the Write release notes step."
+          echo "::warning title=Release highlights missing::$message"
+          echo "> [!WARNING]
+          > $message" >> "$GITHUB_STEP_SUMMARY"
       - name: Publish verified draft
         env:
           GH_TOKEN: ${{ github.token }}

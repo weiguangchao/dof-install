@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { renameSync, writeFileSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
@@ -21,7 +22,12 @@ const INTERNAL_SCOPES = new Set([
 ]);
 const BODY_LIMIT = 300;
 const HIGHLIGHT_LIMIT = 7;
-const REQUEST_TIMEOUT_MS = 3 * 60 * 1000;
+const REQUEST_TIMEOUT_MS = 80 * 1000;
+const SUMMARY_ATTEMPTS = 3;
+const RETRY_DELAY_MS = 2000;
+
+const FIRST_RELEASE_NOTE =
+  "This is the first release, so readers have no earlier version. Highlight what the product does, and never describe a change from how it worked during development.";
 
 export const SUMMARY_INSTRUCTIONS = `Write up to seven English highlights for dof-install, a DOF server and MySQL 5.7 installer for CentOS 7.
 
@@ -208,7 +214,7 @@ export const assembleNotes = (header, summary, fullChangelog) => {
 
 export const summarize = async (
   input,
-  { baseUrl, apiKey, model },
+  { baseUrl, apiKey, model, firstRelease = false },
   fetchImpl = fetch
 ) => {
   if (!baseUrl?.trim() || !apiKey?.trim() || !model?.trim()) {
@@ -229,7 +235,7 @@ export const summarize = async (
         { role: "system", content: SUMMARY_INSTRUCTIONS },
         {
           role: "user",
-          content: `Choose highlights as JSON from these commits:\n${input}`,
+          content: `${firstRelease ? `${FIRST_RELEASE_NOTE}\n` : ""}Choose highlights as JSON from these commits:\n${input}`,
         },
       ],
     }),
@@ -243,6 +249,39 @@ export const summarize = async (
     `release summary generated (inputTokens=${data?.usage?.prompt_tokens ?? "?"}, outputTokens=${data?.usage?.completion_tokens ?? "?"})`
   );
   return readHighlightsResponse(data);
+};
+
+export const summarizeEntries = async (
+  entries,
+  config,
+  fetchImpl = fetch,
+  retryDelayMs = RETRY_DELAY_MS
+) => {
+  const input = buildSummaryInput(entries);
+  if (input === "") {
+    return formatSummary(entries, []);
+  }
+  let failure = "";
+  for (let attempt = 1; attempt <= SUMMARY_ATTEMPTS; attempt += 1) {
+    try {
+      const selected = await summarize(input, config, fetchImpl);
+      const summary = selected && formatSummary(entries, selected);
+      const missing = config.firstRelease && !selected?.length;
+      if (summary !== null && !missing) {
+        return summary;
+      }
+      failure = "the model returned unusable highlights";
+    } catch (error) {
+      failure = error instanceof Error ? error.message : String(error);
+    }
+    console.warn(
+      `release summary attempt ${attempt}/${SUMMARY_ATTEMPTS} failed: ${failure}`
+    );
+    if (attempt < SUMMARY_ATTEMPTS) {
+      await sleep(retryDelayMs * attempt);
+    }
+  }
+  throw new Error(`No release summary: ${failure}`);
 };
 
 const run = async (command, args) => {
@@ -312,14 +351,15 @@ const readFullChangelog = async ({ repository, tag, ref, previousTag }) => {
     `tag_name=${tag}`,
     "-f",
     `target_commitish=${ref}`,
-    "-f",
-    `previous_tag_name=${previousTag}`,
   ];
+  if (previousTag) {
+    args.push("-f", `previous_tag_name=${previousTag}`);
+  }
   return JSON.parse(await run("gh", args)).body;
 };
 
 const USAGE = `Usage:
-  node scripts/release-notes.mjs --repository owner/name --tag vX.Y.Z [--ref <commit>] --previous-tag vX.Y.Z --output <file>`;
+  node scripts/release-notes.mjs --repository owner/name --tag vX.Y.Z [--ref <commit>] [--previous-tag vX.Y.Z] --output <file>`;
 
 const main = async () => {
   const { values } = parseArgs({
@@ -334,13 +374,14 @@ const main = async () => {
   const { repository, tag, output } = values;
   const ref = values.ref ?? tag;
   const previousTag = values["previous-tag"];
-  if (!repository || !tag || !ref || !previousTag || !output) {
+  if (!repository || !tag || !ref || !output) {
     throw new Error(USAGE);
   }
 
-  const commits = await readCommits(`${previousTag}..${ref}`);
+  const range = previousTag ? `${previousTag}..${ref}` : ref;
+  const commits = await readCommits(range);
   if (!commits.length) {
-    throw new Error(`No commits in ${previousTag}..${ref}`);
+    throw new Error(`No commits in ${range}`);
   }
   const numbers = [
     ...new Set(
@@ -354,20 +395,12 @@ const main = async () => {
 
   const entries = releaseEntries(commits, pullRequests);
   const header = releaseHeader(tag, entries.length, countContributors(entries));
-  const input = buildSummaryInput(entries);
-  const selected =
-    input === ""
-      ? []
-      : await summarize(input, {
-          baseUrl: process.env.OPENAI_BASE_URL,
-          apiKey: process.env.OPENAI_API_KEY,
-          model: process.env.OPENAI_MODEL,
-        });
-  const summary = selected === null ? null : formatSummary(entries, selected);
-  if (summary === null) {
-    console.warn("no release summary, leaving GitHub's notes in place");
-    return;
-  }
+  const summary = await summarizeEntries(entries, {
+    baseUrl: process.env.OPENAI_BASE_URL,
+    apiKey: process.env.OPENAI_API_KEY,
+    model: process.env.OPENAI_MODEL,
+    firstRelease: !previousTag,
+  });
 
   writeFileSync(`${output}.tmp`, assembleNotes(header, summary, fullChangelog));
   renameSync(`${output}.tmp`, output);

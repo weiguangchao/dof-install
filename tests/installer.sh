@@ -15,6 +15,14 @@ sed -e 's|/var/lib/mysql/mysql.sock|/opt/mysql/mysql.sock|g' \
     -e 's|/var/log/mysqld.log|/opt/mysql/mysqld.log|g' MySQL/my.cnf |
     render_mysql_config | diff -u <(sed "s/MYSQL_PORT/$DEFAULT_MYSQL_PORT/g" MySQL/my.cnf) -
 
+# Yum 源使用腾讯云 vault 归档，并保留变量由 yum 展开。
+repo_config=$(render_yum_repo)
+for dir in os updates extras; do
+    grep -Fxq "baseurl=https://mirrors.cloud.tencent.com/centos-vault/7.9.2009/$dir/\$basearch/" <<<"$repo_config"
+done
+grep -Fxq '[base]' <<<"$repo_config"
+test "$(grep -Fxc 'gpgcheck=1' <<<"$repo_config")" = 3
+
 # 允许保留带 Hook 的注释示例，实际启动命令不能预加载动态库。
 for script in Game/run Game/run1; do
     bash -n "$script"

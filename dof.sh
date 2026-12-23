@@ -20,6 +20,9 @@ ROOT_PASSWORD="123456"
 GAME_PASSWORD="uu5!^%jg"
 DEC_GAME_PASSWORD="20e35501e56fcedbe8b10c1f8bc3595be8b10c1f8bc3595b"
 
+# CentOS 7 已停止维护，软件包只在 vault 归档中长期保留。
+YUM_MIRROR_BASE="https://mirrors.cloud.tencent.com/centos-vault/7.9.2009"
+
 REQUIRED_DISK_SPACE_GB=12
 SWAP_FILE="/swapfile"
 BASE_DIR="/root"
@@ -204,15 +207,34 @@ function check_disk_space() {
     log_success "磁盘空间检查通过: ${available_formatted}可用"
 }
 
+function render_yum_repo() {
+    # 仓库 ID 与 CentOS 默认配置一致，base 仓库在镜像上的目录为 os。
+    local repo dir
+    for repo in base updates extras; do
+        dir=$repo
+        [ "$repo" = base ] && dir=os
+        cat <<EOF
+[$repo]
+name=CentOS-7 - $repo - Tencent Cloud
+baseurl=$YUM_MIRROR_BASE/$dir/\$basearch/
+gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-CentOS-7
+enabled=1
+
+EOF
+    done
+}
+
 function install_yum_dependency() {
     log_info "开始安装yum依赖..."
 
+    # 直接写入源配置：腾讯云 CDN 会对 curl 下载的部分文件返回人机验证页。
     local repo_file="/etc/yum.repos.d/CentOS-Base.repo"
     local repo_tmp
     repo_tmp=$(mktemp "${repo_file}.XXXXXX")
-    if ! curl -fsSL -o "$repo_tmp" https://mirrors.aliyun.com/repo/Centos-7.repo; then
+    if ! render_yum_repo >"$repo_tmp"; then
         rm -f "$repo_tmp"
-        log_error "下载阿里云 Yum 源配置失败"
+        log_error "写入腾讯云 Yum 源配置失败"
         return 1
     fi
     if [ -f "$repo_file" ] && [ ! -f "${repo_file}.bak" ]; then

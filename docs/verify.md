@@ -1,8 +1,8 @@
 # 服务端验证
 
-执行 `/root/run`（或启动 Docker 容器）后，同时满足以下两项即说明 `df_game_r` 启动成功：
+执行 `/root/run` 启动服务端后，同时满足以下两项即说明 `df_game_r` 启动成功：
 
-1. `/home/neople/game/log/<频道目录>/Log*.init`（例如 `siroco11`）或启动输出（Docker 场景可通过 `docker logs <容器名>` 查看）中出现五国 GeoIP 日志：
+1. `/home/neople/game/log/<频道目录>/Log*.init`（例如 `siroco11`）或启动输出中出现五国 GeoIP 日志：
 
 ```text
 GeoIP Allow Country Code : CN

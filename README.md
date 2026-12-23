@@ -4,14 +4,13 @@
 
 ## Overview
 
-Based on [1995chen/dnf](https://github.com/1995chen/dnf), supporting both bare-metal CentOS 7 installation and Docker deployment.
+Based on [1995chen/dnf](https://github.com/1995chen/dnf), Docker-free deployment.
 
-The Sirocco region is enabled by default. This project does **not** include _Script.pvf_, _launcher_, _publickey.pem_, _df_game_r_, _dp_, or _frida_ — please obtain those separately as needed.
+The Sirocco region is enabled by default. This script does **not** include _Script.pvf_, _launcher_, _publickey.pem_, _df_game_r_, _dp_, or _frida_ — please obtain those separately as needed.
 
 ## System Support
 
-- CentOS 7.x (native script) ✅
-- Any x86_64 Linux host with Docker (`linux/amd64`) ✅
+- CentOS 7.x ✅
 
 ## Features
 
@@ -124,78 +123,6 @@ Stops all game server processes (applicable to both `./run` and `./run1`) and cl
 cd /root && ./stop
 ```
 
-### Docker Deployment
-
-Prepare a `./data` directory containing your own `Script.pvf`, `df_game_r`, and `publickey.pem` (optional: `./data/dp2/` or custom `./data/run`).
-
-#### Option 1: Pull from Docker Hub
-
-Download [docker-compose.yml](docker-compose.yml), set `PUBLIC_IP`, and start the container:
-
-```bash
-mkdir -p data
-# Place Script.pvf, df_game_r, and publickey.pem into ./data
-PUBLIC_IP=<your-server-ip> docker compose up -d
-```
-
-Or run directly with `docker run`:
-
-```bash
-docker run -d --name dof --stop-timeout 45 --platform linux/amd64 \
-  --shm-size=512m \
-  --ulimit nofile=65535:65535 \
-  -e PUBLIC_IP=<your-server-ip> \
-  -p 127.0.0.1:3306:3306 \
-  -p 7001:7001 \
-  -p 30011:30011 \
-  -p 2311:2311/udp \
-  -p 2312:2312/udp \
-  -p 2313:2313/udp \
-  -v "$(pwd)/data:/data" \
-  -v dof-mysql-data:/var/lib/mysql \
-  weiguangchao/dof-install:latest
-```
-
-#### Option 2: Build locally
-
-Clone the repository and prepare `Game.tar.gz` and `MySQL.tar.gz` (either via `./resume.sh && ./build.sh`, or by placing both archives from a GitHub Release in the repository root):
-
-```bash
-git clone --branch main https://github.com/weiguangchao/dof-install.git
-cd dof-install
-./resume.sh
-./build.sh
-```
-
-Build and start with Docker Compose:
-
-```bash
-PUBLIC_IP=<your-server-ip> docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
-```
-
-Or build the image directly (pass `--build-arg CENTOS_MIRROR=https://mirrors.aliyun.com/centos-vault` if needed):
-
-```bash
-DOCKER_BUILDKIT=1 docker build --platform linux/amd64 -t dof-install:local .
-DOF_IMAGE=dof-install:local PUBLIC_IP=<your-server-ip> docker compose up -d
-```
-
-#### Docker Management
-
-```bash
-docker logs -f dof                     # View startup logs
-docker exec dof dof-ctl gm             # Show GM username and password
-docker exec dof dof-ctl status         # Check MySQL and game service processes
-docker exec dof dof-ctl backup         # Back up databases to /data/dof_backup.sql
-docker exec dof dof-ctl restore        # Restore databases from /data/dof_backup.sql
-docker exec dof dof-ctl clean-logs     # Clean log files under /home/neople
-docker exec dof dof-ctl restart-game   # Restart game services
-```
-
-Compose binds MySQL to `127.0.0.1` on the host. Set `MYSQL_HOST_PORT` to change the host port (default `3306`). Set `MYSQL_ROOT_PASSWORD` before first startup (default `123456`). Compose also accepts `PUBLIC_IP` (default `127.0.0.1`), `TZ` (default `Asia/Shanghai`) and `DOF_IMAGE` to override the image.
-
-The first startup generates GM credentials unless you set `GM_USER` and `GM_PASSWORD`. These credentials and the MySQL root password persist in the database volume. Changing environment variables does not reset existing passwords.
-
 ### Ports
 
 Minimum ports required:
@@ -232,19 +159,17 @@ For offline recovery, run `./resume.sh --local /path/to/release` with `Game.tar.
 
 ### Publishing a release
 
-Configure repository secrets under **Settings → Secrets and variables → Actions**:
+Configure three repository secrets under **Settings → Secrets and variables → Actions** for English release highlights.
 
-- `DOCKERHUB_USERNAME` is the Docker Hub username used to publish `<username>/dof-install`. For other namespaces, set `DOF_IMAGE=<username>/dof-install:latest` when deploying with Compose.
-- `DOCKERHUB_TOKEN` is a Docker Hub access token with Read & Write permissions.
-- `OPENAI_BASE_URL` (optional) is the OpenAI-compatible API base, such as `https://api.openai.com/v1`. The script appends `/chat/completions`.
-- `OPENAI_API_KEY` (optional) is the API key for that service.
-- `OPENAI_MODEL` (optional) selects a model that supports Chat Completions and JSON mode.
+- `OPENAI_BASE_URL` is the OpenAI-compatible API base, such as `https://api.openai.com/v1`. The script appends `/chat/completions`.
+- `OPENAI_API_KEY` is the API key for that service.
+- `OPENAI_MODEL` selects a model that supports Chat Completions and JSON mode.
 
 1. Merge the changes into `main` through a pull request. Keep the full `Game/` and `MySQL/` directories locally, including ignored files.
 2. Sign in to GitHub CLI and run `./release.sh 0.0.1` from a clean, synchronized `main`. Replace the example version with the desired release number, with or without the `v` prefix. The script builds locally, uploads all four assets to a draft, then pushes the version tag.
-3. Follow the [Release workflow](https://github.com/weiguangchao/dof-install/actions/workflows/release.yml). It verifies the tag, installer and archives, runs the tests, builds and smoke-tests the Docker image, generates release notes, pushes `<version>` and `v<version>` to Docker Hub, publishes the GitHub Release draft as Latest, then updates Docker Hub’s `latest`. Update the mirror with all four files once publishing finishes.
+3. Follow the [Release workflow](https://github.com/weiguangchao/dof-install/actions/workflows/release.yml). It verifies the tag, installer and archives, runs the tests, generates notes and publishes the draft as Latest. Update the mirror with all four files once publishing finishes.
 
-The model receives filtered commit subjects, PR titles, excerpts and change statistics. The first release summarizes changes from the first commit. A failed or invalid model response is retried up to three attempts in total; if all fail, the workflow shows a warning and uses GitHub-generated notes. If asset verification, tests, or the Docker build or versioned push fails, the draft stays unpublished and Latest stays unchanged.
+The model receives filtered commit subjects, PR titles, excerpts and change statistics. The first release summarizes changes from the first commit. A failed or invalid model response is retried up to three attempts in total; if all fail, the workflow shows a warning and uses GitHub-generated notes. If asset verification or tests fail, the draft stays unpublished and Latest stays unchanged.
 
 ## FAQ
 

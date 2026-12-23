@@ -1,0 +1,31 @@
+services:
+  dof:
+    image: ${DOF_IMAGE:-weiguangchao/dof-install:latest}
+    platform: linux/amd64
+    container_name: dof
+    restart: unless-stopped
+    stop_grace_period: 45s
+    shm_size: 512m
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    environment:
+      PUBLIC_IP: ${PUBLIC_IP:-127.0.0.1}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
+      GM_USER: ${GM_USER:-}
+      GM_PASSWORD: ${GM_PASSWORD:-}
+      TZ: ${TZ:-Asia/Shanghai}
+    ports:
+      - "127.0.0.1:${MYSQL_HOST_PORT:-3306}:3306"
+      - "7001:7001"
+      - "30011:30011"
+      - "2311:2311/udp"
+      - "2312:2312/udp"
+      - "2313:2313/udp"
+    volumes:
+      - ./data:/data
+      - dof-mysql-data:/var/lib/mysql
+
+volumes:
+  dof-mysql-data:

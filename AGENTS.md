@@ -20,7 +20,8 @@ dof 游戏服务端一键安装脚本
 
 ## 验证
 
-验证服务端启动时参考[服务端验证](docs/verify.md)。
+- 验证服务端启动时参考[服务端验证](docs/verify/server.md)。
+- 验证客户端登录和进入游戏时参考[客户端验证](docs/verify/client.md)。
 
 ## Pull requests
 

@@ -2,7 +2,7 @@
 
 ## 配置说明
 
-MySQL 5.7.44 是全服共享的关系型数据库，存储账号、角色、背包、邮件、公会、拍卖行与频道等全部持久化数据。本仓库保持默认精简配置模板 `MySQL/my.cnf`，不做激进内存裁剪，优先保证兼容性与 SELinux Enforcing 策略一致。
+MySQL 5.7.44 默认由全服共用，也可以为每个大区单独部署（见[多机部署](../deploy/distributed.md)），存储账号、角色、背包、邮件、公会、拍卖行与频道等全部持久化数据。本仓库保持默认精简配置模板 `MySQL/my.cnf`，不做激进内存裁剪，优先保证兼容性与 SELinux Enforcing 策略一致。
 
 ### 配置文件路径
 
@@ -24,9 +24,11 @@ MySQL 5.7.44 是全服共享的关系型数据库，存储账号、角色、背�
 
 ### 资源特征与注意事项
 
-- **稳态占用**：默认配置下（`performance_schema=ON`、`innodb_buffer_pool_size=128M`、`max_connections=151`），全量 18 进程连接时 `mysqld` 约占 `230~265 MB`（PSS+Swap），活跃连接线程约 80 个。
+- **稳态占用**：默认配置下（`performance_schema=ON`、`innodb_buffer_pool_size=128M`），单大区全量 18 进程连接时 `mysqld` 约占 `230~265 MB`（PSS+Swap），活跃连接线程约 80 个。
+- **连接数**：全量启动时每个大区约占 38 个连接，每个频道再占 14 个，MySQL 默认上限 `151` 在第 3 个大区启动时会报 `1040 Too many connections`，因此 `max_connections` 默认设为 `500`，大区和频道较多时由 `dof.sh` 继续上调。
 - **SELinux 路径约束**：`datadir`、`socket`、`log-error` 必须保持 CentOS 7 RPM 默认路径，否则在 SELinux `Enforcing` 模式下会被拒绝访问；`tests/installer.sh` 已对此进行回归校验。
 - **请勿添加 `skip-name-resolve`**：安装脚本默认仅授予 `'game'@'localhost'` 权限，而游戏配置通过 `127.0.0.1` 连接，依赖 `/etc/hosts` 将 `127.0.0.1` 反向解析为 `localhost`。
+- **单独部署**：数据库可以放在另一台服务器，步骤与授权方式见[多机部署](../deploy/distributed.md)。数据库服务器的 DNS 不可用时，MySQL 重启后的首次连接约慢 6 秒，之后恢复正常。
 
 ## 配置样例
 

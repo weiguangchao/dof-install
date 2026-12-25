@@ -1,7 +1,7 @@
 
-CREATE DATABASE /*!32312 IF NOT EXISTS*/ `taiwan_cain_web` /*!40100 DEFAULT CHARACTER SET big5 */;
+CREATE DATABASE /*!32312 IF NOT EXISTS*/ `taiwan_siroco_web` /*!40100 DEFAULT CHARACTER SET big5 */;
 
-USE `taiwan_cain_web`;
+USE `taiwan_siroco_web`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `avatar_select_ability` (

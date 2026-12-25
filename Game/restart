@@ -1,0 +1,24 @@
+#!/bin/bash
+
+# 关闭透明大页，避免服务端预留的虚拟内存被大页实际分配，导致内存占用虚高
+function disable_thp() {
+    local path
+    for path in /sys/kernel/mm/transparent_hugepage/enabled /sys/kernel/mm/transparent_hugepage/defrag; do
+        [ -w "$path" ] && echo never >"$path" 2>/dev/null || true
+    done
+}
+
+disable_thp
+
+echo "Game Restart..."
+killall -9 df_game_r
+sleep 2
+
+cd /home/neople/game
+mkdir -p log pid
+# 重启 /home/neople/server_groups 中的全部频道
+for channel in $(awk 'NF == 2 && $1 !~ /^#/ {print $2}' /home/neople/server_groups); do
+    ./df_game_r $channel start &
+    echo "================================Game 		Srv Start ($channel)"
+    sleep 5
+done

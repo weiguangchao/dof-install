@@ -10,7 +10,7 @@ REQUIRED_FILES=(
     Game/run
     Game/run1
     Game/stop
-    Game/GameRestart
+    Game/restart
     Game/usr/lib/libnxencryption.so
     Game/usr/lib/channel_hook.so
     Game/usr/lib/libhook.so

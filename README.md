@@ -176,7 +176,7 @@ cd dof-install
 将下面配置文件中的值改为真实 IP
 
 - `/home/neople/channel/cfg/channel.cfg` 中 this_ip
-- `/home/neople/game/cfg/频道名称.cfg` 中 ip， stun_ip
+- `/home/neople/game/cfg/频道名称.cfg` 中 ip、relay_ip、stun_ip
 
 ## 免责声明
 

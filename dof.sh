@@ -6,12 +6,11 @@ RELEASE_DOWNLOAD_BASE="https://github.com/weiguangchao/dof-install/releases/late
 LOCAL_INSTALL=0
 INSTALLER_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 
-# 定义颜色
-RED='\033[0;31m'    # RED
-GREEN='\033[0;32m'  # GREEN
-YELLOW='\033[0;33m' # YELLOW
-BLUE='\033[0;34m'   # BLUE
-NC='\033[0m'        # NC
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
+BLUE='\033[0;34m'
+NC='\033[0m'
 
 MYSQL_DIR="/var/lib/mysql"
 DEFAULT_MYSQL_IP="127.0.0.1"
@@ -38,17 +37,12 @@ GM_USER_FILE="$BASE_DIR/gm_user"
 PREPARE_DOF_FILE="$BASE_DIR/prepare_dof"
 # 本机的部署方式 standalone 或 distributed，两者不能混装
 DEPLOY_MODE_FILE="$BASE_DIR/deploy_mode"
-# 服务端使用的主库、大区库和入口地址，由安装服务端时写入
-MYSQL_IP_FILE="$BASE_DIR/mysql_ip"
-SERVER_GROUP_MYSQL_IP_FILE="$BASE_DIR/server_group_mysql_ip"
-BRIDGE_IP_FILE="$BASE_DIR/bridge_ip"
 
 NEOPLE_DIR="/home/neople"
 # 已部署的频道清单，每行为“大区名 频道进程名”，由安装脚本生成，启动脚本按此拉起大区和频道
 SERVER_GROUPS_FILE="$NEOPLE_DIR/server_groups"
 # 默认大区 希洛克
 DEFAULT_SERVER_GROUP=3
-# 默认频道
 DEFAULT_CHANNEL=11
 
 # 命令行安装参数，由 parse_install_args 解析，未指定部署方式时进入菜单
@@ -115,14 +109,6 @@ function log_info() {
 
 function random_string() {
     local length="${1:-8}"
-
-    # 验证：必须是正整数
-    if ! [[ "$length" =~ ^[1-9][0-9]*$ ]]; then
-        log_error "错误：长度必须是正整数"
-        exit 1
-    fi
-
-    # 使用 /dev/urandom 生成加密安全的随机字符串
     tr -dc 'a-zA-Z0-9' </dev/urandom | head -c "$length"
     echo
 }
@@ -131,12 +117,10 @@ function random_string() {
 function is_valid_ip() {
     local ip="$1"
 
-    # 校验基本格式 (x.x.x.x)
     if ! echo "$ip" | grep -qE '^([0-9]{1,3}\.){3}[0-9]{1,3}$'; then
         return 1
     fi
 
-    # 校验每个数值范围 (0-255)
     local IFS='.'
     read -ra octets <<<"$ip"
     for octet in "${octets[@]}"; do
@@ -155,18 +139,15 @@ function format_size() {
     local index=0
     local size="$size_mb"
 
-    while (($(echo "$size >= 1024" | bc -l 2>/dev/null || echo "0"))) && [ $index -lt 3 ]; do
-        size=$(echo "scale=2; $size / 1024" | bc)
-        ((index++))
-    done
-
-    # 如果bc不可用，使用简单计算
-    if [ -z "$size" ] || [ "$size" = "0" ]; then
-        size="$size_mb"
-        index=0
-        while [ "${size%.*}" -ge 1024 ] 2>/dev/null && [ $index -lt 3 ]; do
+    if command -v bc >/dev/null 2>&1; then
+        while [ "$(echo "$size >= 1024" | bc -l)" = "1" ] && [ "$index" -lt 3 ]; do
+            size=$(echo "scale=2; $size / 1024" | bc)
+            index=$((index + 1))
+        done
+    else
+        while [ "${size%.*}" -ge 1024 ] 2>/dev/null && [ "$index" -lt 3 ]; do
             size=$((size / 1024))
-            ((index++))
+            index=$((index + 1))
         done
     fi
 
@@ -184,11 +165,9 @@ function get_gm_name() {
         return
     fi
 
-    # 读取gm_user.txt文件
-    local gm_user=$(cat $GM_USER_FILE)
-    # 通过:分割
-    local gm_name=$(echo $gm_user | cut -d ':' -f 1)
-    echo $gm_name
+    local gm_user=$(cat "$GM_USER_FILE")
+    local gm_name=$(echo "$gm_user" | cut -d ':' -f 1)
+    echo "$gm_name"
 }
 
 function get_gm_password() {
@@ -197,22 +176,16 @@ function get_gm_password() {
         return
     fi
 
-    # 读取gm_user.txt文件
-    local gm_user=$(cat $GM_USER_FILE)
-    # 通过:分割
-    local gm_password=$(echo $gm_user | cut -d ':' -f 2)
-    echo $gm_password
+    local gm_user=$(cat "$GM_USER_FILE")
+    local gm_password=$(echo "$gm_user" | cut -d ':' -f 2)
+    echo "$gm_password"
 }
 
 function save_gm_user() {
     local gm_name=$1
     local gm_password=$2
 
-    # 如果文件存在, 则删除
-    if [ -f $GM_USER_FILE ]; then
-        rm -f $GM_USER_FILE
-    fi
-    echo "$gm_name:$gm_password" >$GM_USER_FILE
+    echo "$gm_name:$gm_password" >"$GM_USER_FILE"
 }
 
 function check_system() {
@@ -328,7 +301,6 @@ function create_swap() {
         return 0
     fi
 
-    # 当前内存大小
     local memory=$(free -m | awk '/^Mem:/{print $2}')
     # 内存 < 4GB
     local swap_size=$((6 * 1024))
@@ -352,7 +324,7 @@ function create_swap() {
     mkswap $SWAP_FILE
     swapon $SWAP_FILE
 
-    sed -i "$SWAP_FILE swap swap/d" /etc/fstab
+    sed -i "\|^$SWAP_FILE swap swap|d" /etc/fstab
     sed -i '/vm.swappiness/d' /etc/sysctl.conf
 
     echo "$SWAP_FILE swap swap defaults 0 0" >>/etc/fstab
@@ -371,10 +343,7 @@ function remove_mysql() {
 
     log_info "MySQL服务已停止"
 
-    rpm -qa | grep mariadb | xargs -r rpm -e --nodeps || true
-    rpm -qa | grep MariaDB | xargs -r rpm -e --nodeps || true
-    rpm -qa | grep mysql | xargs -r rpm -e --nodeps || true
-    rpm -qa | grep MySQL | xargs -r rpm -e --nodeps || true
+    rpm -qa | grep -iE 'mariadb|mysql' | xargs -r rpm -e --nodeps || true
 
     rm -rf /etc/my.cnf
     rm -rf "$MYSQL_DIR"
@@ -473,8 +442,6 @@ function remove_game_server() {
     rm -rf $NEOPLE_DIR
     rm -rf $BASE_DIR/run
     rm -rf $BASE_DIR/run1
-    rm -rf $BASE_DIR/run-entry
-    rm -rf $BASE_DIR/run-region
     rm -rf $BASE_DIR/stop
     rm -rf $BASE_DIR/restart
     rm -rf $BASE_DIR/GameRestart
@@ -482,56 +449,45 @@ function remove_game_server() {
     log_info "Game Server卸载完成"
 }
 
+function patch_xml_file() {
+    local file=$1 tmp
+    shift
+    [ -f "$file" ] || return 1
+    tmp="${file}.tmp"
+    sed "$@" "$file" >"$tmp"
+    if ! cmp -s "$tmp" "$file"; then
+        mv "$tmp" "$file"
+        return 0
+    fi
+    rm -f "$tmp"
+    return 1
+}
+
 function tune_secsvr_configs() {
     local neople_dir="${1:-$NEOPLE_DIR}"
     # 每个 df_game_r 占用一个共享内存通道，至少保留 2 个
     local channel_num="${2:-2}"
     [ "$channel_num" -ge 2 ] || channel_num=2
-    local secagent_cfg="$neople_dir/secsvr/zergsvr/cfg/secagent_config.xml"
-    local dir tmp changed
+    local dir changed
 
-    if [ -f "$secagent_cfg" ]; then
-        tmp="${secagent_cfg}.tmp"
-        sed \
-            -e 's|<table_node_num_>[[:space:]]*[0-9][0-9]*[[:space:]]*</table_node_num_>|<table_node_num_>10000</table_node_num_>|' \
-            -e 's|<gamesvr_channel_num_>[[:space:]]*[0-9][0-9]*[[:space:]]*</gamesvr_channel_num_>|<gamesvr_channel_num_>'"$channel_num"'</gamesvr_channel_num_>|' \
-            "$secagent_cfg" >"$tmp"
-        if ! cmp -s "$tmp" "$secagent_cfg"; then
-            mv "$tmp" "$secagent_cfg"
-            rm -f "$neople_dir/secsvr/zergsvr/"*.MMAP
-        else
-            rm -f "$tmp"
-        fi
+    if patch_xml_file "$neople_dir/secsvr/zergsvr/cfg/secagent_config.xml" \
+        -e 's|<table_node_num_>[[:space:]]*[0-9][0-9]*[[:space:]]*</table_node_num_>|<table_node_num_>10000</table_node_num_>|' \
+        -e 's|<gamesvr_channel_num_>[[:space:]]*[0-9][0-9]*[[:space:]]*</gamesvr_channel_num_>|<gamesvr_channel_num_>'"$channel_num"'</gamesvr_channel_num_>|'; then
+        rm -f "$neople_dir/secsvr/zergsvr/"*.MMAP
     fi
 
     for dir in "$neople_dir/secsvr/zergsvr" "$neople_dir/secsvr/gunnersvr"; do
         changed=0
-        if [ -f "$dir/cfg/framework.xml" ]; then
-            tmp="$dir/cfg/framework.xml.tmp"
-            sed \
-                -e 's|<trans_num_>[[:space:]]*[0-9][0-9]*[[:space:]]*</trans_num_>|<trans_num_>16384 </trans_num_>|' \
-                -e 's|<task_thread_num_>[[:space:]]*[0-9][0-9]*[[:space:]]*</task_thread_num_>|<task_thread_num_>16 </task_thread_num_>|' \
-                "$dir/cfg/framework.xml" >"$tmp"
-            if ! cmp -s "$tmp" "$dir/cfg/framework.xml"; then
-                mv "$tmp" "$dir/cfg/framework.xml"
-                changed=1
-            else
-                rm -f "$tmp"
-            fi
+        if patch_xml_file "$dir/cfg/framework.xml" \
+            -e 's|<trans_num_>[[:space:]]*[0-9][0-9]*[[:space:]]*</trans_num_>|<trans_num_>16384 </trans_num_>|' \
+            -e 's|<task_thread_num_>[[:space:]]*[0-9][0-9]*[[:space:]]*</task_thread_num_>|<task_thread_num_>16 </task_thread_num_>|'; then
+            changed=1
         fi
-        if [ -f "$dir/cfg/zergsvrd.xml" ]; then
-            tmp="$dir/cfg/zergsvrd.xml.tmp"
-            sed \
-                -e 's|<recv_pipe_len>[[:space:]]*[0-9][0-9]*[[:space:]]*</recv_pipe_len>|<recv_pipe_len>4194304</recv_pipe_len>|' \
-                -e 's|<send_pipe_len>[[:space:]]*[0-9][0-9]*[[:space:]]*</send_pipe_len>|<send_pipe_len>4194304</send_pipe_len>|' \
-                -e 's|<error_pipe_len>[[:space:]]*[0-9][0-9]*[[:space:]]*</error_pipe_len>|<error_pipe_len>4194304</error_pipe_len>|' \
-                "$dir/cfg/zergsvrd.xml" >"$tmp"
-            if ! cmp -s "$tmp" "$dir/cfg/zergsvrd.xml"; then
-                mv "$tmp" "$dir/cfg/zergsvrd.xml"
-                changed=1
-            else
-                rm -f "$tmp"
-            fi
+        if patch_xml_file "$dir/cfg/zergsvrd.xml" \
+            -e 's|<recv_pipe_len>[[:space:]]*[0-9][0-9]*[[:space:]]*</recv_pipe_len>|<recv_pipe_len>4194304</recv_pipe_len>|' \
+            -e 's|<send_pipe_len>[[:space:]]*[0-9][0-9]*[[:space:]]*</send_pipe_len>|<send_pipe_len>4194304</send_pipe_len>|' \
+            -e 's|<error_pipe_len>[[:space:]]*[0-9][0-9]*[[:space:]]*</error_pipe_len>|<error_pipe_len>4194304</error_pipe_len>|'; then
+            changed=1
         fi
         if [ "$changed" -eq 1 ]; then
             rm -f "$dir/"*.MMAP
@@ -543,24 +499,24 @@ function tune_secsvr_configs() {
 function install_runtime_scripts() {
     local profile="${1:-standalone}"
     local dir="${2:-$BASE_DIR}"
+    local run_profile=all
 
     case "$profile" in
     standalone)
-        rm -f "$dir/run-entry" "$dir/run-region"
         chmod +x "$dir/run" "$dir/run1" "$dir/stop" "$dir/restart"
         ;;
     entry_region)
-        rm -f "$dir/run-entry" "$dir/run-region" "$dir/run1"
+        rm -f "$dir/run1"
         chmod +x "$dir/run" "$dir/stop" "$dir/restart"
         ;;
     entry)
-        mv -f "$dir/run-entry" "$dir/run"
-        rm -f "$dir/run-region" "$dir/run1" "$dir/restart"
+        run_profile=entry
+        rm -f "$dir/run1" "$dir/restart"
         chmod +x "$dir/run" "$dir/stop"
         ;;
     region)
-        mv -f "$dir/run-region" "$dir/run"
-        rm -f "$dir/run-entry" "$dir/run1"
+        run_profile=region
+        rm -f "$dir/run1"
         chmod +x "$dir/run" "$dir/stop" "$dir/restart"
         ;;
     *)
@@ -568,6 +524,12 @@ function install_runtime_scripts() {
         return 1
         ;;
     esac
+
+    if [ "$run_profile" != all ]; then
+        sed "s/^RUN_PROFILE=.*/RUN_PROFILE=$run_profile/" "$dir/run" >"$dir/run.tmp"
+        mv "$dir/run.tmp" "$dir/run"
+        chmod +x "$dir/run"
+    fi
 }
 
 function install_game_server() {
@@ -593,15 +555,12 @@ function install_game_server() {
     fi
 
     install_runtime_scripts "$profile" "$BASE_DIR"
-
-    log_success "Game Server 安装完成"
 }
 
 function remove_game_server_install_files() {
     rm -rf $BASE_DIR/home
     rm -rf $BASE_DIR/usr
     rm -rf $BASE_DIR/init_sql
-    rm -f $BASE_DIR/run-entry $BASE_DIR/run-region
 
     log_info "Game Server安装文件删除完成"
 }
@@ -613,8 +572,9 @@ function get_server_group_name() {
 
 # 将用户输入的大区编号（空格或逗号分隔）去重并升序输出，留空时使用默认大区
 function parse_server_groups() {
-    local group selected=" "
-    for group in ${1//[,，]/ }; do
+    local group selected=" " items=()
+    read -ra items <<<"${1//[,，]/ }"
+    for group in "${items[@]}"; do
         if ! [[ "$group" =~ ^[1-6]$ ]]; then
             log_error "无效的大区编号: $group" >&2
             return 1
@@ -642,8 +602,9 @@ function is_valid_channel() {
 # 将频道输入（空格或逗号分隔，支持 11-15 形式的范围）去重并升序输出，留空时使用默认频道
 # 范围内未定义的频道会跳过，单独指定未定义的频道则报错
 function parse_channels() {
-    local group=$1 item channel first last selected=" "
-    for item in ${2//[,，]/ }; do
+    local group=$1 item channel first last selected=" " items=()
+    read -ra items <<<"${2//[,，]/ }"
+    for item in "${items[@]}"; do
         if [[ "$item" =~ ^0*([0-9]{1,2})$ ]]; then
             first=${BASH_REMATCH[1]}
             last=$first
@@ -740,26 +701,6 @@ function init_server_groups() {
 
     log_info "开始初始化大区频道..."
 
-    if [ -z "$server_ip" ]; then
-        log_error "服务器IP不能为空"
-        exit 1
-    fi
-
-    if [ -z "$channels" ]; then
-        log_error "频道不能为空"
-        exit 1
-    fi
-
-    if [ -z "$mysql_ip" ]; then
-        log_error "MySQL IP不能为空"
-        exit 1
-    fi
-
-    if [ -z "$mysql_port" ]; then
-        log_error "MySQL端口不能为空"
-        exit 1
-    fi
-
     : >"$SERVER_GROUPS_FILE"
     for group in $(get_channel_groups "$channels"); do
         name=$(get_server_group_name "$group")
@@ -786,7 +727,7 @@ function init_server_groups() {
         cp "$NEOPLE_DIR/game/cfg/db_info.template" "$file"
         while IFS= read -r file; do
             render_server_config "$file" "$server_ip" "$mysql_ip" "$mysql_port" "$group_channels" \
-                "$(get_server_group_mysql_ip "$group")"
+                "$(get_server_group_mysql_ip "$group" "$mysql_ip")"
         done < <(echo "$file"
             find "$NEOPLE_DIR/$name" -type f \( -name "*.cfg" -o -name "*.tbl" \))
 
@@ -799,7 +740,6 @@ function init_server_groups() {
     done
 
     for service in bridge channel community coserver manager stun; do
-        # 入口在另一台服务器时本机不保留，启动脚本据此跳过
         if [ "$BRIDGE_IP" != "$DEFAULT_BRIDGE_IP" ] && [[ "$service" =~ ^(bridge|channel|coserver)$ ]]; then
             rm -rf "${NEOPLE_DIR:?}/$service"
             continue
@@ -816,7 +756,7 @@ function init_entry_server() {
 
     for path in "$NEOPLE_DIR"/*; do
         case "${path##*/}" in
-        bridge | channel | coserver) ;;
+        bridge | channel | coserver | runtime.sh) ;;
         *) rm -rf "$path" ;;
         esac
     done
@@ -843,7 +783,7 @@ function get_server_group_mysql_ip() {
             return 0
         fi
     done
-    echo "$MYSQL_IP"
+    echo "${2:-$MYSQL_IP}"
 }
 
 function run_mysql() {
@@ -852,26 +792,18 @@ function run_mysql() {
         --default-character-set=utf8 --connect-timeout=10 "$@"
 }
 
-function run_mysqldump() {
-    MYSQL_PWD="$ROOT_PASSWORD" mysqldump -uroot -h"$MYSQL_IP" -P"$DEFAULT_MYSQL_PORT" "$@"
-}
-
 function is_remote_mysql() {
     [ "$MYSQL_IP" != "$DEFAULT_MYSQL_IP" ]
 }
 
-function save_server_addresses() {
-    local item
-    echo "$MYSQL_IP" >"$MYSQL_IP_FILE"
-    echo "$BRIDGE_IP" >"$BRIDGE_IP_FILE"
-    for item in $SERVER_GROUP_MYSQL_IPS; do
-        echo "$(get_server_group_name "${item%%:*}") ${item#*:}"
-    done >"$SERVER_GROUP_MYSQL_IP_FILE"
-}
-
 # 确认 MYSQL_IP 可以连接，须在卸载旧服务端之前执行
 function check_mysql_server() {
-    if is_remote_mysql; then
+    if is_remote_mysql && ! command -v mysql >/dev/null 2>&1; then
+        # 先探活端口，连不上时直接退出，避免改动本机 RPM 包
+        if ! timeout 5 bash -c "exec 3<>/dev/tcp/$MYSQL_IP/$DEFAULT_MYSQL_PORT" 2>/dev/null; then
+            log_error "无法连接数据库 $MYSQL_IP:$DEFAULT_MYSQL_PORT, 请先在该服务器上执行 ./dof.sh -m distributed -r db --allow 本机内网IP, 并确认防火墙或安全组已放行"
+            return 1
+        fi
         ensure_mysql_client || return 1
     fi
     if run_mysql -e "select 1" >/dev/null; then
@@ -907,15 +839,6 @@ EOF
     log_warning "云服务器还需在安全组中仅对 $game_ip 放行 TCP $DEFAULT_MYSQL_PORT, 不要对公网开放"
 }
 
-function database_exists() {
-    [ -n "$(run_mysql -N -e "select 1 from information_schema.schemata where schema_name = '$1'")" ]
-}
-
-# 大区库名由模板库名替换得到，如 taiwan_siroco_2nd -> taiwan_cain_2nd
-function get_server_group_database() {
-    echo "${1/taiwan_siroco/taiwan_$2}"
-}
-
 # 输出初始化 SQL 及该库对应的清理语句，第二个参数为大区名，共用库留空
 function render_database_sql() {
     local template=$1 name=${2:-siroco}
@@ -932,9 +855,9 @@ function render_database_sql() {
 function import_database() {
     local template=$1 name=$2
     local database=$template sql_file
-    [ -z "$name" ] || database=$(get_server_group_database "$template" "$name")
+    [ -z "$name" ] || database="${template/taiwan_siroco/taiwan_$name}"
 
-    if database_exists "$database"; then
+    if [ -n "$(run_mysql -N -e "select 1 from information_schema.schemata where schema_name = '$database'")" ]; then
         log_info "数据库 $database 已存在, 保留原有数据"
         return 0
     fi
@@ -943,7 +866,7 @@ function import_database() {
     render_database_sql "$template" "$name" >"$sql_file"
     if ! run_mysql <"$sql_file"; then
         rm -f "$sql_file"
-        run_mysql -e "drop database if exists \`$database\`"
+        run_mysql -e "drop database if exists \`$database\`" || true
         log_error "数据库 $database 导入失败"
         return 1
     fi
@@ -999,7 +922,7 @@ insert ignore into d_taiwan.geo_allow_country (server_group, country_code, reg_d
 EOF
         fi
         # 只改本次部署的大区，其他大区的路由由各自所在的服务器写入
-        group_ip=$(get_server_group_mysql_ip "$group")
+        group_ip=$(get_server_group_mysql_ip "$group" "$mysql_ip")
         cat <<EOF
 update d_taiwan.db_connect
 set db_ip = '$mysql_ip', db_port = '$mysql_port', db_passwd = '$DEC_GAME_PASSWORD'
@@ -1117,9 +1040,6 @@ EOF
     register_game_channels
 
     run_mysql <<EOF
--- 自动尊10
--- alter table taiwan_siroco.pvp_result modify column pvp_grade int(11) not null default 29;
-
 -- 解除创建角色数量限制
 use d_taiwan;
 drop trigger if exists update_limit_create_character;
@@ -1252,7 +1172,7 @@ function backup_database() {
 
     log_warning "需要备份的数据库: $databases"
 
-    run_mysqldump --databases $databases >"$BASE_DIR/dof_bakup.sql"
+    MYSQL_PWD="$ROOT_PASSWORD" mysqldump -uroot -h"$MYSQL_IP" -P"$DEFAULT_MYSQL_PORT" --databases $databases >"$BASE_DIR/dof_bakup.sql"
 
     log_success "数据库备份完成"
 }
@@ -1278,11 +1198,6 @@ function restore_database() {
 function change_server_ip() {
     local server_ip=""
     read -p "输入新的服务器IP: " server_ip
-
-    if [ -z "$server_ip" ]; then
-        log_error "服务器IP不能为空"
-        exit 1
-    fi
 
     if ! is_valid_ip "$server_ip"; then
         log_error "服务器IP格式不正确，请输入有效的IPv4地址"
@@ -1360,6 +1275,21 @@ function download_files() {
     done
 }
 
+function get_install_archives() {
+    local archives=""
+    if [ -z "$INSTALL_MODE" ]; then
+        echo "MySQL.tar.gz Game.tar.gz"
+        return 0
+    fi
+    if has_role db && ! is_allow_only; then
+        archives="MySQL.tar.gz"
+    fi
+    if has_role server || has_role entry || has_role region; then
+        archives+="${archives:+ }Game.tar.gz"
+    fi
+    echo "$archives"
+}
+
 function prepare_dof() {
     if [ -f $PREPARE_DOF_FILE ]; then
         return
@@ -1379,7 +1309,9 @@ function prepare_dof() {
 
     create_swap
     install_yum_dependency
-    download_files MySQL.tar.gz Game.tar.gz || return 1
+    local archives
+    archives=$(get_install_archives)
+    [ -z "$archives" ] || download_files $archives || return 1
 
     touch $PREPARE_DOF_FILE
     if [ -z "$INSTALL_MODE" ]; then
@@ -1393,14 +1325,13 @@ function prepare_dof() {
     exit 0
 }
 
-# 将一个大区的频道追加到 INSTALL_CHANNELS，重复的忽略
+# 将一个大区的频道追加到 INSTALL_CHANNELS
 function add_install_channels() {
-    local group=$1 name channels channel item
+    local group=$1 name channels channel
     name=$(get_server_group_name "$group")
     channels=$(parse_channels "$group" "$2") || return 1
     for channel in $channels; do
-        item="$group:$name:$(printf '%02d' "$channel")"
-        [[ " $INSTALL_CHANNELS" == *" $item "* ]] || INSTALL_CHANNELS+="$item "
+        INSTALL_CHANNELS+="$group:$name:$(printf '%02d' "$channel") "
     done
 }
 
@@ -1460,7 +1391,7 @@ function reinstall_database() {
 # 按 INSTALL_* 与 MYSQL_IP、SERVER_GROUP_MYSQL_IPS、BRIDGE_IP 安装大区，入口在本机时一并安装
 function reinstall_game_server() {
     local server_groups group_count channel_count profile=standalone
-    server_groups=$(get_channel_groups "$INSTALL_CHANNELS" | sort | tr '\n' ' ')
+    server_groups=$(get_channel_groups "$INSTALL_CHANNELS" | tr '\n' ' ')
     group_count=$(wc -w <<<"$server_groups")
     channel_count=$(wc -w <<<"$INSTALL_CHANNELS")
     check_server_memory "$group_count" "$channel_count"
@@ -1475,7 +1406,6 @@ function reinstall_game_server() {
 
     remove_game_server
     install_game_server "$channel_count" "$profile"
-    save_server_addresses
     init_server_groups "$INSTALL_SERVER_IP" "$INSTALL_CHANNELS" "$MYSQL_IP" "$DEFAULT_MYSQL_PORT"
     if selinuxenabled; then
         restorecon -R "$NEOPLE_DIR"
@@ -1494,7 +1424,6 @@ function reinstall_game_server() {
 function reinstall_entry_server() {
     remove_game_server
     install_game_server 0 entry
-    save_server_addresses
     init_entry_server "$INSTALL_SERVER_IP"
     if selinuxenabled; then
         restorecon -R "$NEOPLE_DIR"
@@ -1609,7 +1538,13 @@ function parse_install_args() {
             fi
             ;;
         --allow)
-            for ip in ${value//,/ }; do
+            local allow_items=()
+            read -ra allow_items <<<"${value//,/ }"
+            if [ "${#allow_items[@]}" -eq 0 ]; then
+                log_error "无效的 --allow: $value"
+                return 1
+            fi
+            for ip in "${allow_items[@]}"; do
                 if ! is_valid_ip "$ip"; then
                     log_error "无效的 --allow: $ip"
                     return 1
@@ -1753,9 +1688,10 @@ function get_deploy_mode() {
     fi
 }
 
-# 已有数据库且只为授权新服务器，不重装数据库
+# 已有数据库且仅安装 db 角色用于授权新服务器，不重装数据库
 function is_allow_only() {
-    [ -n "$INSTALL_ALLOW_IPS" ] && [ "$RESET_DB" -eq 0 ] && has_database_data
+    has_role db && ! has_role server && ! has_role entry && ! has_role region &&
+        [ -n "$INSTALL_ALLOW_IPS" ] && [ "$RESET_DB" -eq 0 ] && has_database_data
 }
 
 # 准备环境之前先检查，避免重启后才发现不能安装
@@ -1796,14 +1732,11 @@ function check_install_mysql() {
 }
 
 function install_by_args() {
-    local ip install_db=0 archives=""
+    local ip install_db=0 archives
     if has_role db && ! is_allow_only; then
         install_db=1
-        archives="MySQL.tar.gz"
     fi
-    if has_role server || has_role entry || has_role region; then
-        archives+=" Game.tar.gz"
-    fi
+    archives=$(get_install_archives)
     [ -z "$archives" ] || download_files $archives || exit 1
     check_install_mysql || exit 1
 
@@ -1892,6 +1825,9 @@ function read_menu_command() {
         ;;
     7)
         clean_log_files
+        ;;
+    0)
+        exit 0
         ;;
     *)
         exit 1

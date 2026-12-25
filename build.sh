@@ -8,11 +8,10 @@ cd "$ROOT_DIR"
 REQUIRED_FILES=(
     Game/TeaEncrypt
     Game/run
-    Game/run-entry
-    Game/run-region
     Game/run1
     Game/stop
     Game/restart
+    Game/home/neople/runtime.sh
     Game/usr/lib/libnxencryption.so
     Game/usr/lib/channel_hook.so
     Game/usr/lib/libhook.so

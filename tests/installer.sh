@@ -24,13 +24,18 @@ grep -Fxq '[base]' <<<"$repo_config"
 test "$(grep -Fxc 'gpgcheck=1' <<<"$repo_config")" = 3
 
 # 允许保留带 Hook 的注释示例，实际启动命令不能预加载动态库。
-for script in Game/run Game/run-entry Game/run-region Game/run1 Game/restart; do
+for script in Game/home/neople/runtime.sh Game/run Game/run1 Game/stop Game/restart; do
     bash -n "$script"
     if sed '/^[[:space:]]*#/d' "$script" | grep 'LD_PRELOAD'; then
         echo "服务端应直接启动: $script" >&2
         exit 1
     fi
 done
+
+# 存储单位格式化在有无 bc 且开启 set -e 时都应正确换算。
+test "$(format_size 6144)" = 6GB
+test "$(PATH=/nonexistent format_size 6144)" = 6GB
+test "$(PATH=/nonexistent format_size 512)" = 512MB
 
 # TP 配置优化应兼容 macOS/GNU sed，并把共享内存通道、事务池与管道缓冲收敛到目标值。
 tmp_neople=$(mktemp -d)
@@ -168,86 +173,104 @@ test "$(grep -c '3070[1-6]' "$NEOPLE_DIR/coserver/cfg/coserver.cfg")" = 6
 test "$(grep -c '3030[1-6]' "$NEOPLE_DIR/manager/table/server_config.tbl")" = 6
 
 # 启动脚本从频道清单读取的大区不能重复，否则大区级服务会重复启动。
-for script in Game/run Game/run-region Game/run1; do
-    reader=$(grep '^SERVER_GROUPS=' "$script")
-    test "$(eval "$reader"; wc -w <<<"$SERVER_GROUPS" | tr -d ' ')" = 6
-    reader=$(grep '^GAME_CHANNELS=' "$script")
-    test "$(eval "$reader"; wc -w <<<"$GAME_CHANNELS" | tr -d ' ')" = 14
-done
+(
+    source Game/home/neople/runtime.sh
+    SERVER_GROUPS_FILE="$NEOPLE_DIR/server_groups"
+    load_server_groups
+    test "$(wc -w <<<"$SERVER_GROUPS" | tr -d ' ')" = 6
+    test "$(wc -w <<<"$GAME_CHANNELS" | tr -d ' ')" = 14
+)
 
-# 同时加载的频道数达到 CPU 核数时应等待，已加载完成或已退出的频道不计入。
-for script in Game/run Game/run-region Game/run1; do
-    (
-        eval "$(sed -n -e '/^function count_loading_channels/,/^}/p' -e '/^function wait_channel_slot/,/^}/p' "$script")"
-        count_file="$tmp_neople/slot"
-        echo 5 >"$count_file"
-        nproc() { echo 4; }
-        sleep() { echo $(($(cat "$count_file") - 1)) >"$count_file"; }
-        count_loading_channels() { cat "$count_file"; }
-        wait_channel_slot 'a b c d e'
-        test "$(cat "$count_file")" = 3
-        # 未达上限时不应等待。
-        wait_channel_slot 'a b c'
-        test "$(cat "$count_file")" = 3
-        # 频道迟迟不就绪也不能无限等待。
-        sleep() { echo x >>"$count_file.waits"; }
-        count_loading_channels() { echo 9; }
-        rm -f "$count_file.waits"
-        wait_channel_slot a
-        test "$(wc -l <"$count_file.waits" | tr -d ' ')" = 150
-    )
-done
+# 已加载完成（含 GeoIP 日志）或已退出的频道不应计入加载中。
+(
+    root="$tmp_neople/loading"
+    mkdir -p "$root/game/log/siroco11" "$root/game/log/siroco12" "$root/game/log/siroco13"
+    echo '[Taiwan, GeoIP] GeoIP Allow Country Code' >"$root/game/log/siroco12/Log01.init"
+    eval "$(sed -n '/^function count_loading_channels/,/^}/p' Game/home/neople/runtime.sh | sed "s#/home/neople#$root#g")"
+    pgrep() { [[ "$2" == *"siroco11"* || "$2" == *"siroco12"* ]]; }
+    test "$(count_loading_channels 'siroco11 siroco12 siroco13')" = 1
+)
 
-# 入口先于大区启动时没有频道，应提示而不是让 df_coserver_r 静默退出。
-for script in Game/run Game/run-entry; do
-    (
-        root="$tmp_neople/co"
-        rm -rf "$root"
-        mkdir -p "$root/coserver/table" "$root/bridge/cfg"
-        echo 'db_ip = 127.0.0.1' >"$root/bridge/cfg/bridge.cfg"
-        echo '# 表头' >"$root/coserver/table/server_config.tbl"
-        eval "$(sed -n '/^function start_coserver/,/^}/p' "$script" | sed "s#/home/neople#$root#g")"
-        mysql() { printf '%s' "$rows_in_db"; }
-        start_service() { echo started; }
-        rows_in_db=""
-        start_coserver | grep -q '安装大区后请重启入口'
-        test "$(start_coserver | grep -c started || true)" = 0
-        rows_in_db=$'1\t3\t11\t10.0.0.2\t31011\n'
-        start_coserver | grep -qx started
-        # 主库暂时查不到时沿用已有的表。
-        rows_in_db=""
-        start_coserver | grep -qx started
-    )
-done
+# 同时加载的频道数达到 CPU 核数时应等待，未达上限时不等待，超时则停止等待。
+(
+    eval "$(sed -n '/^function wait_channel_slot/,/^}/p' Game/home/neople/runtime.sh)"
+    count_file="$tmp_neople/slot"
+    echo 5 >"$count_file"
+    nproc() { echo 4; }
+    sleep() { echo $(($(cat "$count_file") - 1)) >"$count_file"; }
+    count_loading_channels() { cat "$count_file"; }
+    wait_channel_slot 'a b c d e'
+    test "$(cat "$count_file")" = 3
+    # 未达上限时不应等待。
+    wait_channel_slot 'a b c'
+    test "$(cat "$count_file")" = 3
+    # 频道迟迟不就绪也不能无限等待。
+    sleep() { echo x >>"$count_file.waits"; }
+    count_loading_channels() { echo 9; }
+    rm -f "$count_file.waits"
+    wait_channel_slot a
+    test "$(wc -l <"$count_file.waits" | tr -d ' ')" = 150
+)
+
+# 入口先于大区启动时没有频道，应提示并清空旧表而不是静默退出；查询失败时保留旧表。
+(
+    root="$tmp_neople/co"
+    rm -rf "$root"
+    mkdir -p "$root/coserver/table" "$root/bridge/cfg"
+    echo 'db_ip = 10.0.0.1' >"$root/bridge/cfg/bridge.cfg"
+    echo '# 表头' >"$root/coserver/table/server_config.tbl"
+    source Game/home/neople/runtime.sh
+    eval "$(sed -n '/^function start_coserver/,/^}/p' Game/home/neople/runtime.sh | sed "s#/home/neople#$root#g")"
+    mysql_args="$root/mysql_args"
+    mysql() { echo "$*" >"$mysql_args"; [ "$mysql_rc" -eq 0 ] || return "$mysql_rc"; printf '%s' "$rows_in_db"; }
+    start_service() { echo started; }
+    mysql_rc=0
+    rows_in_db=""
+    ! start_coserver >/dev/null
+    (start_coserver || true) | grep -q '安装大区后请重启入口'
+    grep -Fq -- '-h 10.0.0.1' "$mysql_args"
+    rows_in_db=$'1\t3\t11\t10.0.0.2\t31011\n'
+    start_coserver | grep -qx started
+    grep -Fxq '# 表头' "$root/coserver/table/server_config.tbl"
+    grep -Fq '31011' "$root/coserver/table/server_config.tbl"
+    # 主库查询失败时沿用已有的表并提示警告。
+    mysql_rc=1
+    rows_in_db=""
+    out=$(start_coserver)
+    grep -q '未能从主库读取频道登记' <<<"$out"
+    grep -qx started <<<"$out"
+    # 主库查询成功但无频道时应清空旧登记并跳过启动。
+    mysql_rc=0
+    ! start_coserver >/dev/null
+    test "$(grep -c '31011' "$root/coserver/table/server_config.tbl" || true)" = 0
+)
 
 # 按部署角色保留对应的启动脚本，移除本机不需要的脚本。
 for profile in standalone entry_region entry region; do
     script_dir="$tmp_neople/scripts-$profile"
     mkdir -p "$script_dir"
-    cp Game/run Game/run-entry Game/run-region Game/run1 Game/stop Game/restart "$script_dir/"
+    cp Game/run Game/run1 Game/stop Game/restart "$script_dir/"
     install_runtime_scripts "$profile" "$script_dir"
     test -x "$script_dir/run"
     test -x "$script_dir/stop"
-    test ! -e "$script_dir/run-entry"
-    test ! -e "$script_dir/run-region"
     case "$profile" in
     standalone)
-        cmp -s Game/run "$script_dir/run"
+        grep -Fxq 'RUN_PROFILE=all' "$script_dir/run"
         test -x "$script_dir/run1"
         test -x "$script_dir/restart"
         ;;
     entry_region)
-        cmp -s Game/run "$script_dir/run"
+        grep -Fxq 'RUN_PROFILE=all' "$script_dir/run"
         test ! -e "$script_dir/run1"
         test -x "$script_dir/restart"
         ;;
     entry)
-        cmp -s Game/run-entry "$script_dir/run"
+        grep -Fxq 'RUN_PROFILE=entry' "$script_dir/run"
         test ! -e "$script_dir/run1"
         test ! -e "$script_dir/restart"
         ;;
     region)
-        cmp -s Game/run-region "$script_dir/run"
+        grep -Fxq 'RUN_PROFILE=region' "$script_dir/run"
         test ! -e "$script_dir/run1"
         test -x "$script_dir/restart"
         ;;
@@ -284,7 +307,7 @@ for template in "${SERVER_GROUP_DATABASES[@]}"; do
         echo "$template 的大区 SQL 仍引用模板库" >&2
         exit 1
     fi
-    grep -Fq "USE \`$(get_server_group_database "$template" cain)\`;" <<<"$sql"
+    grep -Fq "USE \`${template/taiwan_siroco/taiwan_cain}\`;" <<<"$sql"
 done
 sql=$(render_database_sql taiwan_siroco cain | tr -d '\r' | grep '^truncate')
 grep -Fxq 'truncate table taiwan_cain.charac_info;' <<<"$sql"
@@ -325,9 +348,11 @@ test "$(grep -c "values (3, ''" <<<"$sql" || true)" = 0
 
     # 只装客户端的机器没有 my.cnf，须显式指定字符集。
     run_mysql -e 'select 1' </dev/null
-    run_mysqldump d_taiwan
+    mysql() { echo 'd_taiwan'; }
+    backup_database >/dev/null
     grep -q '^mysql .*-h10\.0\.0\.3 .*--default-character-set=utf8' "$calls"
-    grep -q '^mysqldump .*-h10\.0\.0\.3 ' "$calls"
+    grep -q '^mysqldump .*-h10\.0\.0\.3 .*--databases d_taiwan' "$calls"
+    mysql() { echo "mysql $*" >>"$calls"; [ ! -t 0 ] && cat >>"$calls"; return 0; }
 
     # 授权始终作用于本机数据库，且只对指定 IP 开放。
     : >"$calls"
@@ -379,11 +404,11 @@ test "$(grep -c "values (3, ''" <<<"$sql" || true)" = 0
     ip() { :; }
     if register_game_channels >/dev/null; then exit 1; fi
 
-    # 单独的入口只保留 channel 和 bridge。
+    # 单独的入口只保留 channel、bridge、coserver 和 runtime.sh。
     rm -rf "$NEOPLE_DIR"
     cp -R Game/home/neople "$NEOPLE_DIR"
     init_entry_server 1.2.3.4 >/dev/null
-    test "$(ls "$NEOPLE_DIR" | tr '\n' ' ')" = 'bridge channel coserver server_groups '
+    test "$(ls "$NEOPLE_DIR" | tr '\n' ' ')" = 'bridge channel coserver runtime.sh server_groups '
     grep -q '^db_ip = 10\.0\.0\.1' "$NEOPLE_DIR/bridge/cfg/bridge.cfg"
     grep -q '^this_ip = 1\.2\.3\.4' "$NEOPLE_DIR/channel/cfg/channel.cfg"
     test -z "$(get_installed_server_groups)"
@@ -446,6 +471,8 @@ done <<EOF
 -m distributed -r server --server-ip 1.2.3.4
 -m distributed -r db --region 3:11
 -m distributed -r db --allow 10.0.0
+-m distributed -r db --allow ,
+-m distributed -r db --allow '*'
 -m distributed -r entry --server-ip 1.2.3.4
 -m distributed -r entry --server-ip 1.2.3.4 --main-db 127.0.0.1 --allow 10.0.0.2
 -m distributed -r entry --server-ip 1.2.3.4 --main-db 127.0.0.1 --entry 10.0.0.1
@@ -460,7 +487,9 @@ EOF
 
 # 帮助须列出全部参数。
 usage=$(show_usage)
-for option in $(sed -n '/^function parse_install_args/,/^}/p' dof.sh | grep -oE '^        -.*\)' | grep -oE -- '--?[a-z-]+' | sort -u); do
+options=$(sed -n '/^function parse_install_args/,/^}/p' dof.sh | grep -oE '^[[:space:]]*-.*\)' | grep -oE -- '--?[a-z-]+' | sort -u)
+test -n "$options"
+for option in $options; do
     grep -qE -- "(^|[^a-z-])$option([^a-z-]|$)" <<<"$usage"
 done
 
@@ -516,9 +545,11 @@ done
     run_main -m distributed -r db,entry --server-ip 1.2.3.4 --main-db 127.0.0.1 --allow 10.0.0.2
     test "$(steps)" = 'download MySQL.tar.gz Game.tar.gz;database;allow 10.0.0.2;entry;'
     test "$(cat "$DEPLOY_MODE_FILE")" = distributed
-    # 已有数据库时只加授权。
+    # 已有数据库时只有纯 db 角色加 --allow 才只加授权；混合角色必须拒绝以免误删服务端。
     run_main -m distributed -r db --allow 10.0.0.3
     test "$(steps)" = 'check 127.0.0.1;allow 10.0.0.3;'
+    refused -m distributed -r db,entry --server-ip 1.2.3.4 --main-db 127.0.0.1 --allow 10.0.0.3
+    refused -m distributed -r db,region $region --allow 10.0.0.3
     refused -m distributed -r db
     refused -m standalone --server-ip 1.2.3.4 --reset-db
     # 多机部署不能进入菜单。
@@ -549,19 +580,22 @@ done
     test "$(steps)" = 'download Game.tar.gz;check 127.0.0.1;game 3:siroco:11 ;'
 )
 
-# 首次安装会重启，命令行方式不能停下来等按键，也不能继续往下装。
+# 首次安装会重启，命令行方式不能停下来等按键，也不能继续往下装；并按角色只下载所需安装包。
 (
     BASE_DIR=$(mktemp -d)
     trap 'rm -rf "$BASE_DIR"' EXIT
     PREPARE_DOF_FILE="$BASE_DIR/prepare_dof"
-    for name in check_system check_disk_space check_root_user check_current_dir create_swap install_yum_dependency download_files sleep; do
+    downloaded="$BASE_DIR/downloaded"
+    for name in check_system check_disk_space check_root_user check_current_dir create_swap install_yum_dependency sleep; do
         eval "$name() { :; }"
     done
+    download_files() { echo "$*" >"$downloaded"; }
     clear() { return 1; }
     reboot() { touch "$BASE_DIR/rebooted"; }
-    (INSTALL_MODE=standalone; prepare_dof </dev/null >/dev/null; touch "$BASE_DIR/continued")
+    (INSTALL_MODE=distributed INSTALL_ROLES=db; prepare_dof </dev/null >/dev/null; touch "$BASE_DIR/continued")
     test -e "$PREPARE_DOF_FILE"
     test -e "$BASE_DIR/rebooted"
     test ! -e "$BASE_DIR/continued"
+    test "$(cat "$downloaded")" = 'MySQL.tar.gz'
 )
 echo "安装脚本测试通过"

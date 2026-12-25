@@ -24,7 +24,7 @@ grep -Fxq '[base]' <<<"$repo_config"
 test "$(grep -Fxc 'gpgcheck=1' <<<"$repo_config")" = 3
 
 # 允许保留带 Hook 的注释示例，实际启动命令不能预加载动态库。
-for script in Game/run Game/run1 Game/restart; do
+for script in Game/run Game/run-entry Game/run-region Game/run1 Game/restart; do
     bash -n "$script"
     if sed '/^[[:space:]]*#/d' "$script" | grep 'LD_PRELOAD'; then
         echo "服务端应直接启动: $script" >&2
@@ -168,7 +168,7 @@ test "$(grep -c '3070[1-6]' "$NEOPLE_DIR/coserver/cfg/coserver.cfg")" = 6
 test "$(grep -c '3030[1-6]' "$NEOPLE_DIR/manager/table/server_config.tbl")" = 6
 
 # 启动脚本从频道清单读取的大区不能重复，否则大区级服务会重复启动。
-for script in Game/run Game/run1; do
+for script in Game/run Game/run-region Game/run1; do
     reader=$(grep '^SERVER_GROUPS=' "$script")
     test "$(eval "$reader"; wc -w <<<"$SERVER_GROUPS" | tr -d ' ')" = 6
     reader=$(grep '^GAME_CHANNELS=' "$script")
@@ -176,7 +176,7 @@ for script in Game/run Game/run1; do
 done
 
 # 同时加载的频道数达到 CPU 核数时应等待，已加载完成或已退出的频道不计入。
-for script in Game/run Game/run1; do
+for script in Game/run Game/run-region Game/run1; do
     (
         eval "$(sed -n -e '/^function count_loading_channels/,/^}/p' -e '/^function wait_channel_slot/,/^}/p' "$script")"
         count_file="$tmp_neople/slot"
@@ -199,7 +199,7 @@ for script in Game/run Game/run1; do
 done
 
 # 入口先于大区启动时没有频道，应提示而不是让 df_coserver_r 静默退出。
-for script in Game/run Game/run1; do
+for script in Game/run Game/run-entry; do
     (
         root="$tmp_neople/co"
         rm -rf "$root"
@@ -218,6 +218,40 @@ for script in Game/run Game/run1; do
         rows_in_db=""
         start_coserver | grep -qx started
     )
+done
+
+# 按部署角色保留对应的启动脚本，移除本机不需要的脚本。
+for profile in standalone entry_region entry region; do
+    script_dir="$tmp_neople/scripts-$profile"
+    mkdir -p "$script_dir"
+    cp Game/run Game/run-entry Game/run-region Game/run1 Game/stop Game/restart "$script_dir/"
+    install_runtime_scripts "$profile" "$script_dir"
+    test -x "$script_dir/run"
+    test -x "$script_dir/stop"
+    test ! -e "$script_dir/run-entry"
+    test ! -e "$script_dir/run-region"
+    case "$profile" in
+    standalone)
+        cmp -s Game/run "$script_dir/run"
+        test -x "$script_dir/run1"
+        test -x "$script_dir/restart"
+        ;;
+    entry_region)
+        cmp -s Game/run "$script_dir/run"
+        test ! -e "$script_dir/run1"
+        test -x "$script_dir/restart"
+        ;;
+    entry)
+        cmp -s Game/run-entry "$script_dir/run"
+        test ! -e "$script_dir/run1"
+        test ! -e "$script_dir/restart"
+        ;;
+    region)
+        cmp -s Game/run-region "$script_dir/run"
+        test ! -e "$script_dir/run1"
+        test -x "$script_dir/restart"
+        ;;
+    esac
 done
 
 # 物理内存不足而靠 swap 补足时也应提示。

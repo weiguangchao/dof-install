@@ -114,9 +114,8 @@ function disable_thp() {
 
 disable_thp
 
-# 入口(channel、bridge、coserver)可单独部署在另一台服务器，本机没有对应目录时不启动
+# 入口(channel、bridge、coserver)
 function start_entry_service() {
-    [ -d "/home/neople/$1" ] || return 0
     start_service "/home/neople/$1" "./df_$1_r" "$1" start
     # LD_PRELOAD=/lib/$1_hook.so:/lib/libhook.so start_service "/home/neople/$1" "./df_$1_r" "$1" start
     log_success "================================$1 	 Srv Start"
@@ -126,7 +125,6 @@ function start_entry_service() {
 function start_coserver() {
     local table=/home/neople/coserver/table/server_config.tbl
     local db_host rows
-    [ -d /home/neople/coserver ] || return 0
 
     db_host=$(awk -F= '/^[[:space:]]*db_ip[[:space:]]*=/{gsub(/[[:space:]\r]/,"",$2); print $2; exit}' /home/neople/bridge/cfg/bridge.cfg)
     rows=$(MYSQL_PWD='uu5!^%jg' mysql -h "${db_host:-127.0.0.1}" -u game --connect-timeout=5 -N -e "
@@ -150,18 +148,9 @@ function start_coserver() {
     # LD_PRELOAD=/lib/libhook.so start_service /home/neople/coserver ./df_coserver_r coserver start
 }
 
-# 本机没有频道时只启动入口
 if [ -z "$GAME_CHANNELS" ]; then
-    if [ ! -d /home/neople/bridge ]; then
-        log_error "$SERVER_GROUPS_FILE 中没有频道!!!"
-        exit 1
-    fi
-    start_entry_service channel
-    sleep 2
-    start_entry_service bridge
-    sleep 2
-    start_coserver
-    exit 0
+    log_error "$SERVER_GROUPS_FILE 中没有频道!!!"
+    exit 1
 fi
 
 # 检查pvf

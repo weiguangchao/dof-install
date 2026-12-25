@@ -80,54 +80,9 @@ function disable_thp() {
 
 disable_thp
 
-# 入口(channel、bridge、coserver)可单独部署在另一台服务器，本机没有对应目录时不启动
-function start_entry_service() {
-    [ -d "/home/neople/$1" ] || return 0
-    start_service "/home/neople/$1" "./df_$1_r" "$1" start
-    # LD_PRELOAD=/lib/$1_hook.so:/lib/libhook.so start_service "/home/neople/$1" "./df_$1_r" "$1" start
-    log_success "================================$1 	 Srv Start"
-}
-
-# df_coserver_r 按频道表通知踢人，大区可能部署在其他服务器，启动前按主库中的登记刷新
-function start_coserver() {
-    local table=/home/neople/coserver/table/server_config.tbl
-    local db_host rows
-    [ -d /home/neople/coserver ] || return 0
-
-    db_host=$(awk -F= '/^[[:space:]]*db_ip[[:space:]]*=/{gsub(/[[:space:]\r]/,"",$2); print $2; exit}' /home/neople/bridge/cfg/bridge.cfg)
-    rows=$(MYSQL_PWD='uu5!^%jg' mysql -h "${db_host:-127.0.0.1}" -u game --connect-timeout=5 -N -e "
-        select 1, server_group, lpad(channel_no, 2, '0'), ip, concat(server_group, '10', lpad(channel_no, 2, '0'))
-        from d_channel.dof_game_channel order by server_group, channel_no" 2>/dev/null)
-    if [ -n "$rows" ]; then
-        { LC_ALL=C grep -a '^#' "$table"; echo "$rows"; } >"$table.tmp"
-        cat "$table.tmp" >"$table"
-        rm -f "$table.tmp"
-    else
-        log_warning "未能从主库读取频道登记，其他服务器上的大区可能无法检查重复登录"
-    fi
-
-    # 没有任何频道时 df_coserver_r 会直接退出
-    if ! LC_ALL=C grep -aq '^[0-9]' "$table"; then
-        log_warning "还没有登记任何频道，未启动 df_coserver_r。安装大区后请重启入口，否则不检查跨大区重复登录"
-        return 0
-    fi
-
-    start_service /home/neople/coserver ./df_coserver_r coserver start
-    # LD_PRELOAD=/lib/libhook.so start_service /home/neople/coserver ./df_coserver_r coserver start
-}
-
-# 本机没有频道时只启动入口
 if [ -z "$GAME_CHANNELS" ]; then
-    if [ ! -d /home/neople/bridge ]; then
-        log_error "$SERVER_GROUPS_FILE 中没有频道!!!"
-        exit 1
-    fi
-    start_entry_service channel
-    sleep 2
-    start_entry_service bridge
-    sleep 2
-    start_coserver
-    exit 0
+    log_error "$SERVER_GROUPS_FILE 中没有频道!!!"
+    exit 1
 fi
 
 # 检查pvf
@@ -147,10 +102,14 @@ if [ ! -f /home/neople/game/publickey.pem ]; then
 fi
 
 # 极简单机优化方案：仅启动核心服务，共用 3 个进程（channel、bridge、secagent），每个大区另有 1 个（monitor），每个频道 1 个（game）
-start_entry_service channel
+start_service /home/neople/channel ./df_channel_r channel start
+# LD_PRELOAD=/lib/channel_hook.so:/lib/libhook.so start_service /home/neople/channel ./df_channel_r channel start
+log_success "================================channel 	 Srv Start"
 
 sleep 2
-start_entry_service bridge
+start_service /home/neople/bridge ./df_bridge_r bridge start
+# LD_PRELOAD=/lib/bridge_hook.so:/lib/libhook.so start_service /home/neople/bridge ./df_bridge_r bridge start
+log_success "================================bridge 	 Srv Start"
 
 sleep 2
 for group in $SERVER_GROUPS; do

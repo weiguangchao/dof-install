@@ -473,6 +473,8 @@ function remove_game_server() {
     rm -rf $NEOPLE_DIR
     rm -rf $BASE_DIR/run
     rm -rf $BASE_DIR/run1
+    rm -rf $BASE_DIR/run-entry
+    rm -rf $BASE_DIR/run-region
     rm -rf $BASE_DIR/stop
     rm -rf $BASE_DIR/restart
     rm -rf $BASE_DIR/GameRestart
@@ -537,8 +539,40 @@ function tune_secsvr_configs() {
     done
 }
 
+# 按部署角色保留对应的启动与重启脚本，移除本机用不到的脚本
+function install_runtime_scripts() {
+    local profile="${1:-standalone}"
+    local dir="${2:-$BASE_DIR}"
+
+    case "$profile" in
+    standalone)
+        rm -f "$dir/run-entry" "$dir/run-region"
+        chmod +x "$dir/run" "$dir/run1" "$dir/stop" "$dir/restart"
+        ;;
+    entry_region)
+        rm -f "$dir/run-entry" "$dir/run-region" "$dir/run1"
+        chmod +x "$dir/run" "$dir/stop" "$dir/restart"
+        ;;
+    entry)
+        mv -f "$dir/run-entry" "$dir/run"
+        rm -f "$dir/run-region" "$dir/run1" "$dir/restart"
+        chmod +x "$dir/run" "$dir/stop"
+        ;;
+    region)
+        mv -f "$dir/run-region" "$dir/run"
+        rm -f "$dir/run-entry" "$dir/run1"
+        chmod +x "$dir/run" "$dir/stop" "$dir/restart"
+        ;;
+    *)
+        log_error "未知的启动脚本角色: $profile" >&2
+        return 1
+        ;;
+    esac
+}
+
 function install_game_server() {
     local channel_num=$1
+    local profile="${2:-standalone}"
 
     log_info "开始安装 Game Server..."
 
@@ -558,10 +592,7 @@ function install_game_server() {
         restorecon "${installed_libs[@]}"
     fi
 
-    chmod +x ./run
-    chmod +x ./run1
-    chmod +x ./stop
-    chmod +x ./restart
+    install_runtime_scripts "$profile" "$BASE_DIR"
 
     log_success "Game Server 安装完成"
 }
@@ -570,6 +601,7 @@ function remove_game_server_install_files() {
     rm -rf $BASE_DIR/home
     rm -rf $BASE_DIR/usr
     rm -rf $BASE_DIR/init_sql
+    rm -f $BASE_DIR/run-entry $BASE_DIR/run-region
 
     log_info "Game Server安装文件删除完成"
 }
@@ -1427,14 +1459,22 @@ function reinstall_database() {
 
 # 按 INSTALL_* 与 MYSQL_IP、SERVER_GROUP_MYSQL_IPS、BRIDGE_IP 安装大区，入口在本机时一并安装
 function reinstall_game_server() {
-    local server_groups group_count channel_count
+    local server_groups group_count channel_count profile=standalone
     server_groups=$(get_channel_groups "$INSTALL_CHANNELS" | sort | tr '\n' ' ')
     group_count=$(wc -w <<<"$server_groups")
     channel_count=$(wc -w <<<"$INSTALL_CHANNELS")
     check_server_memory "$group_count" "$channel_count"
 
+    if [ "$INSTALL_MODE" = distributed ]; then
+        if has_role entry; then
+            profile=entry_region
+        else
+            profile=region
+        fi
+    fi
+
     remove_game_server
-    install_game_server "$channel_count"
+    install_game_server "$channel_count" "$profile"
     save_server_addresses
     init_server_groups "$INSTALL_SERVER_IP" "$INSTALL_CHANNELS" "$MYSQL_IP" "$DEFAULT_MYSQL_PORT"
     if selinuxenabled; then
@@ -1453,7 +1493,7 @@ function reinstall_game_server() {
 # 入口单独部署：本机只运行 channel、bridge 和 coserver，大区在其他服务器上
 function reinstall_entry_server() {
     remove_game_server
-    install_game_server 0
+    install_game_server 0 entry
     save_server_addresses
     init_entry_server "$INSTALL_SERVER_IP"
     if selinuxenabled; then

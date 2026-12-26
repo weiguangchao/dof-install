@@ -563,5 +563,31 @@ done
     test -e "$PREPARE_DOF_FILE"
     test -e "$BASE_DIR/rebooted"
     test ! -e "$BASE_DIR/continued"
+
+    # 未设置 TERM 或非标准终端下清屏不能触发 set -e 退出。
+    (unset TERM; clear_screen; echo_banner >/dev/null)
+    (TERM=dumb; clear_screen; echo_banner >/dev/null)
+
+    # GM 凭据文件权限必须为 600，避免同机其他用户读取。
+    GM_USER_FILE="$BASE_DIR/gm_user"
+    save_gm_user testgm secretpass
+    test "$(cat "$GM_USER_FILE")" = "testgm:secretpass"
+    perm=$(stat -f '%Lp' "$GM_USER_FILE" 2>/dev/null || stat -c '%a' "$GM_USER_FILE")
+    test "$perm" = "600"
+
+    # 全新环境卸载游戏服务时不应打印“卸载完成”；已有安装时应打印。
+    NEOPLE_DIR="$BASE_DIR/neople"
+    test -z "$(remove_game_server)"
+    mkdir -p "$NEOPLE_DIR"
+    remove_game_server | grep -Fq "Game Server卸载完成"
 )
+
+# 启动与停服脚本语法正确，且不含裸 clear（避免后台非交互启动首行报 TERM 未设置）。
+for script in Game/run Game/run-entry Game/run-region Game/run1 Game/stop Game/restart; do
+    bash -n "$script"
+    if grep -Eq '^[[:space:]]*clear([[:space:]]|$)' "$script"; then
+        echo "启动脚本不应直接调用裸 clear: $script" >&2
+        exit 1
+    fi
+done
 echo "安装脚本测试通过"

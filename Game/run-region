@@ -114,7 +114,7 @@ function disable_thp() {
     done
 }
 
-clear
+[ -t 1 ] && [ -n "${TERM:-}" ] && clear 2>/dev/null || true
 disable_thp
 
 # 检查pvf

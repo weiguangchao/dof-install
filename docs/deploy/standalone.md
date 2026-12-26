@@ -59,7 +59,7 @@ cd /root && sha256sum -c SHA256SUMS && chmod +x dof.sh
 
 命令安装和菜单安装结果相同，任选一种，都要执行两次：
 
-1. **首次运行**：准备系统环境，然后自动**重启服务器**。通过 SSH 执行时连接会断开，退出码 `255` 属于正常。
+1. **首次运行**：准备系统环境，然后**重启服务器**（命令安装 10 秒后自动重启，菜单安装按提示按键继续和重启）。通过 SSH 执行时连接会断开，退出码 `255` 属于正常。
 2. **重启后再次执行同一条命令**：完成安装。命令安装最后输出“安装完成”且退出码为 `0` 即为成功。
 
 **命令安装**，全程不提问，适合由 Agent 或脚本执行：
@@ -105,10 +105,10 @@ cd /root && ./dof.sh
 
 ## 放入游戏文件
 
-把 `df_game_r`、`Script.pvf` 和 `publickey.pem` 放到 `/home/neople/game/`，确认三个文件都在：
+把 `df_game_r`、`Script.pvf` 和 `publickey.pem` 放到 `/home/neople/game/`，确认三个文件都在且 `df_game_r` 具备可执行权限：
 
 ```bash
-ls -l /home/neople/game/{df_game_r,Script.pvf,publickey.pem}
+chmod +x /home/neople/game/df_game_r && ls -l /home/neople/game/{df_game_r,Script.pvf,publickey.pem}
 ```
 
 ## 开放端口

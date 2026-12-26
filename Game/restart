@@ -16,6 +16,7 @@ sleep 2
 
 cd /home/neople/game
 mkdir -p log pid
+chmod +x df_game_r 2>/dev/null || true
 # 重启 /home/neople/server_groups 中的全部频道
 for channel in $(awk 'NF == 2 && $1 !~ /^#/ {print $2}' /home/neople/server_groups); do
     ./df_game_r $channel start &

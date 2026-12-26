@@ -72,7 +72,7 @@ function start_coserver() {
     # LD_PRELOAD=/lib/libhook.so start_service /home/neople/coserver ./df_coserver_r coserver start
 }
 
-clear
+[ -t 1 ] && [ -n "${TERM:-}" ] && clear 2>/dev/null || true
 disable_thp
 
 start_service /home/neople/channel ./df_channel_r channel start

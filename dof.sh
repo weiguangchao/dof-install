@@ -68,6 +68,12 @@ SERVER_GROUP_NAME_3="siroco"
 SERVER_GROUP_NAME_4="prey"
 SERVER_GROUP_NAME_5="casillas"
 SERVER_GROUP_NAME_6="hilder"
+SERVER_GROUP_LABEL_1="卡恩"
+SERVER_GROUP_LABEL_2="狄瑞吉"
+SERVER_GROUP_LABEL_3="希洛克"
+SERVER_GROUP_LABEL_4="普雷"
+SERVER_GROUP_LABEL_5="凯西亚斯"
+SERVER_GROUP_LABEL_6="赫尔德"
 
 # 每个大区独立运行一份的服务，其余服务由所有大区共用
 SERVER_GROUP_SERVICES=(relay auction point dbmw_mnt dbmw_stat dbmw_guild guild monitor statics)
@@ -208,11 +214,8 @@ function save_gm_user() {
     local gm_name=$1
     local gm_password=$2
 
-    # 如果文件存在, 则删除
-    if [ -f $GM_USER_FILE ]; then
-        rm -f $GM_USER_FILE
-    fi
-    echo "$gm_name:$gm_password" >$GM_USER_FILE
+    (umask 077 && printf '%s:%s\n' "$gm_name" "$gm_password" >"$GM_USER_FILE")
+    chmod 600 "$GM_USER_FILE"
 }
 
 function check_system() {
@@ -347,7 +350,11 @@ function create_swap() {
 
     log_info "创建swap文件$SWAP_FILE, 大小$(format_size "$swap_size")..."
 
-    dd if=/dev/zero of=$SWAP_FILE bs=1M count=$swap_size status=progress
+    if [ -t 1 ]; then
+        dd if=/dev/zero of=$SWAP_FILE bs=1M count=$swap_size status=progress
+    else
+        dd if=/dev/zero of=$SWAP_FILE bs=1M count=$swap_size status=none
+    fi
     chmod 600 $SWAP_FILE
     mkswap $SWAP_FILE
     swapon $SWAP_FILE
@@ -358,18 +365,25 @@ function create_swap() {
     echo "$SWAP_FILE swap swap defaults 0 0" >>/etc/fstab
     echo "vm.swappiness=$vm_swappiness" >>/etc/sysctl.conf
 
-    sysctl -p
+    sysctl -q -p
     log_success "swap设置完成, 当前$(sysctl vm.swappiness), swap容量: $(free -h | awk '/^Swap:/{print $2}')"
 }
 
 function remove_mysql() {
-    systemctl disable mysqld || true
-    systemctl stop mysqld || true
+    local had_mysql=0
+    if [ -d "$MYSQL_DIR" ] || rpm -q mysql-community-server >/dev/null 2>&1; then
+        had_mysql=1
+    fi
 
-    chkconfig mysql off || true
-    service mysql stop || true
+    systemctl disable mysqld >/dev/null 2>&1 || true
+    systemctl stop mysqld >/dev/null 2>&1 || true
 
-    log_info "MySQL服务已停止"
+    chkconfig mysql off >/dev/null 2>&1 || true
+    service mysql stop >/dev/null 2>&1 || true
+
+    if [ "$had_mysql" -eq 1 ]; then
+        log_info "MySQL服务已停止"
+    fi
 
     rpm -qa | grep mariadb | xargs -r rpm -e --nodeps || true
     rpm -qa | grep MariaDB | xargs -r rpm -e --nodeps || true
@@ -379,26 +393,28 @@ function remove_mysql() {
     rm -rf /etc/my.cnf
     rm -rf "$MYSQL_DIR"
 
-    userdel -f mysql || true
-    groupdel -f mysql || true
+    userdel -f mysql >/dev/null 2>&1 || true
+    groupdel -f mysql >/dev/null 2>&1 || true
 
-    log_success "MySQL卸载完成"
+    if [ "$had_mysql" -eq 1 ]; then
+        log_success "MySQL卸载完成"
+    fi
 }
 
 function install_mysql_client() {
     cd $BASE_DIR
-    tar -zxvf MySQL.tar.gz --no-overwrite-dir --no-same-owner
+    tar -zxf MySQL.tar.gz --no-overwrite-dir --no-same-owner
 
-    rpm -ivh mysql-community-common-5.7.44-1.el7.x86_64.rpm
-    rpm -ivh mysql-community-libs-5.7.44-1.el7.x86_64.rpm
-    rpm -ivh mysql-community-libs-compat-5.7.44-1.el7.x86_64.rpm
-    rpm -ivh mysql-community-client-5.7.44-1.el7.x86_64.rpm
+    rpm -ivh --nosignature mysql-community-common-5.7.44-1.el7.x86_64.rpm
+    rpm -ivh --nosignature mysql-community-libs-5.7.44-1.el7.x86_64.rpm
+    rpm -ivh --nosignature mysql-community-libs-compat-5.7.44-1.el7.x86_64.rpm
+    rpm -ivh --nosignature mysql-community-client-5.7.44-1.el7.x86_64.rpm
 }
 
 function install_mysql() {
     log_info "开始安装MySQL..."
     install_mysql_client
-    rpm -ivh mysql-community-server-5.7.44-1.el7.x86_64.rpm
+    rpm -ivh --nosignature mysql-community-server-5.7.44-1.el7.x86_64.rpm
 
     log_success "MySQL安装完成"
 }
@@ -461,7 +477,7 @@ function init_database() {
 
     systemctl enable mysqld
     systemctl start mysqld
-    mysql -uroot --skip-password <<EOF
+    MYSQL_PWD="" mysql -uroot <<EOF
 alter user 'root'@'localhost' identified by '$ROOT_PASSWORD';
 flush privileges;
 EOF
@@ -470,6 +486,11 @@ EOF
 }
 
 function remove_game_server() {
+    local had_game=0
+    if [ -d "$NEOPLE_DIR" ] || [ -f "$BASE_DIR/run" ]; then
+        had_game=1
+    fi
+
     rm -rf $NEOPLE_DIR
     rm -rf $BASE_DIR/run
     rm -rf $BASE_DIR/run1
@@ -479,7 +500,9 @@ function remove_game_server() {
     rm -rf $BASE_DIR/restart
     rm -rf $BASE_DIR/GameRestart
 
-    log_info "Game Server卸载完成"
+    if [ "$had_game" -eq 1 ]; then
+        log_info "Game Server卸载完成"
+    fi
 }
 
 function tune_secsvr_configs() {
@@ -577,7 +600,7 @@ function install_game_server() {
     log_info "开始安装 Game Server..."
 
     cd $BASE_DIR
-    tar -zxvf Game.tar.gz --no-overwrite-dir --no-same-owner
+    tar -zxf Game.tar.gz --no-overwrite-dir --no-same-owner
 
     # 解包在 /root，移动文件后按实际安装路径恢复 SELinux 标签。
     local lib
@@ -594,7 +617,7 @@ function install_game_server() {
 
     install_runtime_scripts "$profile" "$BASE_DIR"
 
-    log_success "Game Server 安装完成"
+    log_info "Game Server 文件解压完成"
 }
 
 function remove_game_server_install_files() {
@@ -609,6 +632,11 @@ function remove_game_server_install_files() {
 function get_server_group_name() {
     local name_var="SERVER_GROUP_NAME_$1"
     echo "${!name_var:-}"
+}
+
+function get_server_group_label() {
+    local label_var="SERVER_GROUP_LABEL_$1"
+    echo "${!label_var:-}"
 }
 
 # 将用户输入的大区编号（空格或逗号分隔）去重并升序输出，留空时使用默认大区
@@ -1099,7 +1127,11 @@ flush privileges;
 EOF
     done
 
-    log_warning "MySQL GM 用户创建完成 - 用户名: $gm_name, 密码: $gm_password"
+    if [ -z "$INSTALL_MODE" ]; then
+        log_warning "MySQL GM 用户创建完成 - 用户名: $gm_name, 密码: $gm_password"
+    else
+        log_info "MySQL GM 用户创建完成"
+    fi
 
     for template in "${SHARED_DATABASES[@]}"; do
         import_database "$template" ""
@@ -1367,7 +1399,7 @@ function prepare_dof() {
 
     # 命令行安装不等待输入
     if [ -z "$INSTALL_MODE" ]; then
-        clear
+        clear_screen
         log_error "=============准备安装环境,按任意键继续=============="
         read -n 1 -s -r
     fi
@@ -1421,7 +1453,7 @@ function read_install_options() {
     log_info "频道: 6-7 交易, 11-39 普通频道, 52-56 决斗场(仅希洛克)"
     for group in $groups; do
         input=""
-        read -r -p "输入 $(get_server_group_name "$group") 要开启的频道, 多个用空格分隔, 可用 11-15 表示范围 [默认 $DEFAULT_CHANNEL]: " input || true
+        read -r -p "输入 $(get_server_group_label "$group")($(get_server_group_name "$group")) 要开启的频道, 多个用空格分隔, 可用 11-15 表示范围 [默认 $DEFAULT_CHANNEL]: " input || true
         add_install_channels "$group" "$input" || return 1
     done
 }
@@ -1481,13 +1513,17 @@ function reinstall_game_server() {
         restorecon -R "$NEOPLE_DIR"
     fi
     render_reserved_ports "$server_groups" >/etc/sysctl.d/99-dof-ports.conf
-    sysctl -p /etc/sysctl.d/99-dof-ports.conf
+    sysctl -q -p /etc/sysctl.d/99-dof-ports.conf
     ensure_all_mysql_connections "$INSTALL_CHANNELS"
     init_game_database "$MYSQL_IP" "$DEFAULT_MYSQL_PORT" "$server_groups"
 
     remove_game_server_install_files
 
     log_success "Game Server 安装完成"
+    log_info "请将 df_game_r、Script.pvf、publickey.pem 放入 $NEOPLE_DIR/game/"
+    if [ -f "$GM_USER_FILE" ]; then
+        log_info "GM 数据库账号已保存至 $GM_USER_FILE"
+    fi
 }
 
 # 入口单独部署：本机只运行 channel、bridge 和 coserver，大区在其他服务器上
@@ -1828,8 +1864,12 @@ function install_by_args() {
     log_success "安装完成"
 }
 
+function clear_screen() {
+    [ -t 1 ] && [ -n "${TERM:-}" ] && clear 2>/dev/null || true
+}
+
 function echo_banner() {
-    clear
+    clear_screen
     log_error "
 ██████╗  ██████╗ ███████╗
 ██╔══██╗██╔═══██╗██╔════╝
@@ -1860,7 +1900,7 @@ function echo_menu() {
 }
 
 function read_menu_command() {
-    read -p "请输入数字 [0-7]:" num
+    read -p "请输入数字 [0-7]: " num
     case "${num}" in
     1)
         download_files MySQL.tar.gz Game.tar.gz || return 1

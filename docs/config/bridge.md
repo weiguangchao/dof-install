@@ -13,7 +13,7 @@
 | 分段 | 参数 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `[server]` | `max_client` | `1000` | 最大并发连接数上限 |
-| `[server]` | `this_ip` | `127.0.0.1` | 绑定 IP（仅供本机 `channel` 与 `game` 连接） |
+| `[server]` | `this_ip` | `127.0.0.1` | 绑定 IP（实际监听所有网卡；大区在其他服务器时，频道通过内网 IP 连接 `7000`，见[多机部署](../deploy/distributed.md)） |
 | `[server]` | `this_tcp_port` / `this_udp_port` | `7000` | 监听的 TCP 与 UDP 端口 |
 | `[DB]` | `db_ip` | `MYSQL_IP` | 数据库地址，由 `dof.sh` 安装时替换 |
 | `[DB]` | `db_name` | `d_channel` | 频道库名称 |

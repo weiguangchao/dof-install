@@ -1,41 +1,39 @@
-**Languages:** English | [简体中文](README.zh-CN.md)
+# DOF 一键端
 
-# DOF One-Click Install
+## 概述
 
-## Overview
+基于 [1995chen/dnf](https://github.com/1995chen/dnf)，去 Docker 化
 
-Based on [1995chen/dnf](https://github.com/1995chen/dnf), Docker-free deployment.
+默认开启希洛克大区，可同时部署多个大区并在每个大区开启多个频道，各大区使用独立的数据库，详见[大区与频道参考](docs/server-groups.md)。此脚本不提供 _Script.pvf_, _登录器_, _publickey.pem_, _df_game_r_, _dp_, _frida_ 配套，有需要自行处理
 
-The Sirocco region is enabled by default. This script does **not** include _Script.pvf_, _launcher_, _publickey.pem_, _df_game_r_, _dp_, or _frida_ — please obtain those separately as needed.
-
-## System Support
+## 系统适配
 
 - CentOS 7.x ✅
 
-## Features
+## 功能特性
 
-- Install server
-- Install database
-- Back up database
-- Restore database
-- Clean up log files
+- 安装服务端
+- 安装数据库
+- 备份数据库
+- 恢复数据库
+- 清理日志文件
 
-## Getting Started
+## 食用指南
 
-### Prerequisites
+### 准备工作
 
-#### Disable firewall
+#### 禁用防火墙
 
-The simplest approach — if you need finer control, open only the ports listed in the [Ports](#ports) section below.
+简单粗暴，如果有需求可以根据下方列表自行开放端口
 
 ```
 sudo systemctl stop firewalld
 sudo systemctl disable firewalld
 ```
 
-#### View GM username and password
+#### 查看 gm 用户名、密码
 
-After installation, remote database login for the `game` user with the default password `uu5!^%jg` is disabled. To use GM features, you can look up the randomly generated GM credentials:
+安装完成之后，默认会禁用 `game` 用户以 `uu5!^%jg` 默认密码远程登录数据库，如果有 gm 需求，可以手动查看随机生成的 gm 用户名、密码
 
 ```bash
 cd /root && ./dof.sh
@@ -55,36 +53,46 @@ cd /root && ./dof.sh
 3) 安装数据库
 以上命令均可重复执行，多次可重装
 ———————————————其他———————————————
-4) 清理日志文件
+4) 更换服务器 IP
 5) 备份数据库
 6) 恢复数据库
+7) 清理日志文件
 ——————————————————————————————————
 0) 退出脚本
 ——————————————————————————————————
 GM 用户名: ******** 密码: ********
-请输入数字 [0-6]:
+请输入数字 [0-7]:
 ```
 
 
-### Install Server
+### 安装服务端
 
-The installer preserves the system's SELinux mode. MySQL uses the default data directory `/var/lib/mysql`. Back up your databases before a full install or database reinstall, as both clear this directory. The installer leaves data in the old `/opt/mysql/data` directory in place and does not migrate it.
+支持两种部署方式：
 
-#### Option 1: Local install
+| 部署方式 | 说明 | 安装方法 |
+| ----------- | ----------- | ----------- |
+| [标准独立部署](docs/deploy/standalone.md) | 所有组件都装在一台服务器 | 菜单或 `./dof.sh -m standalone` |
+| [多机部署](docs/deploy/distributed.md) | 数据库、入口和大区分到多台服务器 | `./dof.sh -m distributed` |
 
-Download `dof.sh`, `Game.tar.gz`, `MySQL.tar.gz`, and `SHA256SUMS` from the same [GitHub release](https://github.com/weiguangchao/dof-install/releases/latest). Upload all four files to `/root` on the server.
+下面以标准独立部署的菜单安装为例。
+
+安装脚本保留系统的 SELinux 模式。MySQL 使用默认数据目录 `/var/lib/mysql`。一键搭建和重装数据库会清空该目录，已有数据时需要输入 `yes` 确认，请先备份。
+
+#### 方案一(本地安装)
+
+从 [GitHub Releases](https://github.com/weiguangchao/dof-install/releases/latest) 下载同一版本的 `dof.sh`、`Game.tar.gz`、`MySQL.tar.gz` 和 `SHA256SUMS`，上传到服务器的 `/root` 目录。
 
 ```bash
 cd /root && sha256sum -c SHA256SUMS && chmod +x ./dof.sh && ./dof.sh --local
 ```
 
-The Baidu Netdisk mirror (Base64 link below) is updated manually. Verify its files with the matching GitHub release manifest.
+百度网盘备用链接（Base64，手动同步）。请以 GitHub 上同版本的校验清单为准。
 
 ```
 6YCa6L+H572R55uY5YiG5Lqr55qE5paH5Lu277yaZG9mLWluc3RhbGwK6ZO+5o6lOiBodHRwczovL3Bhbi5iYWlkdS5jb20vcy8xcnVFdHVVTG9xWVlNWi0zZnAydWRDQT9wd2Q9MnJ5YSDmj5Dlj5bnoIE6IDJyeWEgCi0t5p2l6Ieq55m+5bqm572R55uY6LaF57qn5Lya5ZGYdjHnmoTliIbkuqs=
 ```
 
-#### Option 2: Online install
+#### 方案二(联网安装)
 
 ```bash
 cd /root &&
@@ -97,55 +105,59 @@ mv -f dof.sh.new dof.sh &&
 chmod +x ./dof.sh && ./dof.sh
 ```
 
-Before installing or reinstalling, the script fetches `SHA256SUMS` directly from the latest GitHub release and downloads only missing or mismatched archives. To use a specific release, provide all four files and run `./dof.sh --local` each time, including after reboot. Back up your database before reinstalling.
+默认在安装或重装前直接从 GitHub Latest 获取最新的 `SHA256SUMS`，只下载缺失或校验不符的安装包。要使用指定版本，请准备该版本的四个文件，每次运行 `./dof.sh --local`（包括重启后）。重装前请先备份数据库。
 
-### Start Server
+### 启动服务端
 
-Two startup scripts are installed under `/root`:
+安装完成后 `/root` 目录下提供两个启动脚本，按需二选一：
 
-- **Full startup (`./run`)**: Launches all 19 service commands (`zergsvr` exits after initializing its pipe when no config center is configured, leaving 18 steady-state game services including auction house, point/cera exchange, guild, community/PvP arena, relay, and STUN) and automatically creates the current and next month's auction history tables. Recommended for machines with 6 GB+ RAM or when all features are needed.
+- **全量启动（`./run`）**：拉起全部 19 个服务启动命令（单大区，每多一个大区增加 10 个，同一大区每多一个频道增加 1 个；无上游配置中心时 `zergsvr` 初始化管道后会退出，稳态常驻 18 个游戏服务进程，包含拍卖行、金币寄存、公会、决斗场、组队中继/STUN 等），并在启动前自动关闭透明大页、补齐当月及次月拍卖行分表。单个大区单个频道约需 5.1 GB 内存，每多一个大区约需增加 1.1 GB（含 1 个频道），同一大区每多一个频道约 0.6 GB。
 
 ```bash
 cd /root && ./run
 ```
 
-- **Minimal single-player startup (`./run1`)**: Starts only the 5 core processes required to log in and enter channels (`df_channel_r`, `df_bridge_r`, `df_monitor_r`, `secagent`, `df_game_r`). Boots faster and uses less memory/Swap; omits auction, guild, PvP arena, and P2P relay/STUN.
+- **极简单机启动（`./run1`）**：仅启动可正常登录进频道的 5 个核心游戏进程（单大区，每多一个大区增加 2 个，同一大区每多一个频道增加 1 个）（`df_channel_r`、`df_bridge_r`、`df_monitor_r`、`secagent`、`df_game_r`），启动更快、内存与 Swap 占用更低；不包含拍卖行、金币寄存、公会、决斗场与多人组队中继/STUN。
 
 ```bash
 cd /root && ./run1
 ```
 
-### Stop Server
+### 停止服务端
 
-Stops all game server processes (applicable to both `./run` and `./run1`) and cleans up `.pid` files. Run `./stop` before switching between `./run` and `./run1`.
+停止所有游戏服务进程并清理 `.pid` 文件（适用于 `./run` 和 `./run1`）；在全量与极简模式之间切换前，请先执行停止脚本。
 
 ```bash
 cd /root && ./stop
 ```
 
-### Ports
+### 端口汇总
 
-Minimum ports required:
-| Port | Type | Description |
-| ----------- | ----------- | ----------- |
-| 7001 | TCP | df_channel_r — server selection |
-| 30011 | TCP | df_game_r[ch.11] — channel |
+以下以默认的希洛克大区为例。频道端口为 `<大区编号>00<两位频道号>`，例如卡恩 12 频道为 `10012`。
 
-For party play, you only need to open one `df_stun_r` port, e.g. port 2311.
+实测需要开放的端口：
+| 端口 | 类型 | 描述 |
+| ----------- | ----------- |----------- |
+| 7001 | TCP | df_channel_r 服务器选择端口 |
+| 30011 | TCP | df_game_r[ch.11] 频道端口 |
 
-All ports:
-| Port | Type | Description |
+如果需要组队或决斗，还要开放 STUN、中继和频道 UDP 端口。STUN 端口所有大区共用，中继端口为 `7<大区编号>00`。
+
+所有端口汇总：
+| 端口 | 类型 | 描述 |
 | ----- | ---- | ---------------- |
 | 3306 | TCP | MySQL |
-| 7001 | TCP | df_channel_r — server selection |
-| 30011 | TCP | df_game_r[ch.11] — channel |
-| 2311 | UDP | df_stun_r — party |
-| 2312 | UDP | df_stun_r — party |
-| 2313 | UDP | df_stun_r — party |
+| 7001 | TCP | df_channel_r 服务器选择端口 |
+| 30011 | TCP | df_game_r[ch.11] 频道端口 |
+| 31011 | UDP | df_game_r[ch.11] 频道端口 |
+| 7300 | TCP/UDP | df_relay_r 中继端口 |
+| 2311 | UDP | df_stun_r 组队端口 |
+| 2312 | UDP | df_stun_r 组队端口 |
+| 2313 | UDP | df_stun_r 组队端口 |
 
-### Restore a development checkout
+### 恢复开发和打包环境
 
-On a new machine, clone `main` and restore the ignored server files, MySQL RPMs and empty directories.
+在新电脑上克隆 `main` 后，运行以下命令补齐 Git 忽略的服务端文件、MySQL RPM 和空目录。
 
 ```bash
 git clone --branch main https://github.com/weiguangchao/dof-install.git
@@ -153,47 +165,29 @@ cd dof-install
 ./resume.sh
 ```
 
-The script fetches `SHA256SUMS` from the latest GitHub release, reuses matching local archives and downloads any others. It fills in missing files, preserves checked-out code, configuration and existing binaries, then runs `./build.sh --check`. Run `./build.sh` to build the archives.
+脚本从 GitHub Latest 获取 `SHA256SUMS`，复用校验通过的本地安装包或下载缺失的包。它只补齐缺失文件，保留当前分支的代码、配置和已有二进制，最后运行 `./build.sh --check`。需要重新打包时运行 `./build.sh`。
 
-For offline recovery, run `./resume.sh --local /path/to/release` with `Game.tar.gz`, `MySQL.tar.gz` and `SHA256SUMS` from the same release in that directory.
-
-### Publishing a release
-
-Configure three repository secrets under **Settings → Secrets and variables → Actions** for English release highlights.
-
-- `OPENAI_BASE_URL` is the OpenAI-compatible API base, such as `https://api.openai.com/v1`. The script appends `/chat/completions`.
-- `OPENAI_API_KEY` is the API key for that service.
-- `OPENAI_MODEL` selects a model that supports Chat Completions and JSON mode.
-
-1. Merge the changes into `main` through a pull request. Keep the full `Game/` and `MySQL/` directories locally, including ignored files.
-2. Sign in to GitHub CLI and run `./release.sh 0.0.1` from a clean, synchronized `main`. Replace the example version with the desired release number, with or without the `v` prefix. The script builds locally, uploads all four assets to a draft, then pushes the version tag.
-3. Follow the [Release workflow](https://github.com/weiguangchao/dof-install/actions/workflows/release.yml). It verifies the tag, installer and archives, runs the tests, generates notes and publishes the draft as Latest. Update the mirror with all four files once publishing finishes.
-
-The model receives filtered commit subjects, PR titles, excerpts and change statistics. The first release summarizes changes from the first commit. A failed or invalid model response is retried up to three attempts in total; if all fail, the workflow shows a warning and uses GitHub-generated notes. If asset verification or tests fail, the draft stays unpublished and Latest stays unchanged.
+离线恢复时，使用 `./resume.sh --local /path/to/release`。该目录需包含同一版本的 `Game.tar.gz`、`MySQL.tar.gz` 和 `SHA256SUMS`。
 
 ## FAQ
 
-### What if I entered the wrong server IP?
+### 服务器 IP 填错了怎么办
 
-Update the value to the correct IP in the following config files:
+将下面配置文件中的值改为真实 IP
 
-- `this_ip` in `/home/neople/channel/cfg/channel.cfg`
-- `ip` and `stun_ip` in `/home/neople/game/cfg/<channel-name>.cfg`
+- `/home/neople/channel/cfg/channel.cfg` 中 this_ip
+- `/home/neople/game/cfg/频道名称.cfg` 中 ip， stun_ip
 
-## Disclaimer
+## 免责声明
 
 ```
-This software is completely free and intended for learning and exchange purposes only.
-Any legal liability arising from other uses shall be borne solely by the user and has
-nothing to do with the author (downloading and using constitutes agreement to the above).
-The source files were safe and virus-free at the time of release; please verify the
-integrity of any file before downloading from any channel.
+本软件完全免费且仅供学习交流，如作他用所承受的法律责任应由使用者本人独自承担，与作者无关（下载使用即代表你同意上述观点）。源文件发布之初安全无病毒，使用者在经任何渠道下载与使用本软件进行学习前请仔细甄别文件是否安全。
 
-External network access is supported, but DO NOT use this to run a public server. For learning only!!!
-External network access is supported, but DO NOT use this to run a public server. For learning only!!!
-External network access is supported, but DO NOT use this to run a public server. For learning only!!!
+虽然支持外网，但是千万别拿来开服。只能拿来学习使用!!!
+虽然支持外网，但是千万别拿来开服。只能拿来学习使用!!!
+虽然支持外网，但是千万别拿来开服。只能拿来学习使用!!!
 ```
 
-## License
+## 许可证
 
 [MIT](LICENSE) © 2025 wggc

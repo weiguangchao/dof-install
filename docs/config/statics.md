@@ -2,11 +2,13 @@
 
 ## 配置说明
 
-`df_statics_r`（位于 `/home/neople/statics/`）负责采集在线统计与运维上报数据，监听 `30503` UDP 端口，仅在全量启动 `Game/run` 中启用。
+`df_statics_r`（位于 `/home/neople/<大区名>/statics/`）负责采集在线统计与运维上报数据，监听 `30503` UDP 端口，仅在全量启动 `Game/run` 中启用。
+
+以下端口与库名以默认大区 `3`（`siroco`）为例，每个大区独立运行一份，其他大区的取值见[大区与频道参考](../server-groups.md)。
 
 ### 配置文件路径
 
-- `/home/neople/statics/cfg/statics.cfg`
+- `/home/neople/<大区名>/statics/cfg/statics.cfg`
 
 ### 关键参数说明
 

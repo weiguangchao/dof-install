@@ -1,6 +1,6 @@
 # 服务端验证
 
-执行 `/root/run` 启动服务端后，同时满足以下两项即说明 `df_game_r` 启动成功：
+执行 `/root/run` 启动服务端后，同时满足以下两项即说明 `df_game_r` 启动成功。部署多个大区时，每个频道都要检查：
 
 1. `/home/neople/game/log/<频道目录>/Log*.init`（例如 `siroco11`）或启动输出中出现五国 GeoIP 日志：
 
@@ -12,11 +12,13 @@ GeoIP Allow Country Code : MO
 GeoIP Allow Country Code : TW
 ```
 
+   除希洛克外的大区还会多一条国家码为空的日志，用于放行内网 IP。
+
 2. 出现上述日志后，没有 `SIGSEGV` 日志（如 `Recv SIGSEGV signal`），且 `df_game_r` 进程保持存活。
 
 ## SELinux Enforcing 安装验证
 
-在已启用 Enforcing 的 CentOS 7 测试机上，先备份原有数据库和游戏文件。使用同一版本的四个安装文件执行 `./dof.sh --local`，完成环境准备和重启后再次执行，选择一键搭建。安装前后均应确认 `getenforce` 输出 `Enforcing`。
+在已启用 Enforcing 的 CentOS 7 测试机上，先备份原有数据库和游戏文件。使用同一版本的四个安装文件执行 `./dof.sh --local`，完成环境准备和重启后再次执行，选择一键搭建。也可以执行 `./dof.sh --local -m standalone --server-ip <IP>`，重启后再执行一次。安装前后均应确认 `getenforce` 输出 `Enforcing`。
 
 安装完成后检查 MySQL 状态和文件标签。服务应为 `active`，所有路径都应通过 `matchpathcon -V` 校验。
 

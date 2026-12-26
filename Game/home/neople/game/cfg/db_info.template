@@ -1,0 +1,12 @@
+game_db_type = SERVER_GROUP_NAME
+
+udp_ip_of_monitor = 127.0.0.1
+udp_port_of_monitor = 3030SERVER_GROUP
+tcp_port_of_monitor = 3030SERVER_GROUP
+
+udp_ip_of_guild = 127.0.0.1
+udp_port_of_guild = 3040SERVER_GROUP
+tcp_port_of_guild = 3040SERVER_GROUP
+
+udp_ip_of_statistic = 127.0.0.1
+udp_port_of_statistic = 3050SERVER_GROUP

@@ -4,15 +4,17 @@
 
 `df_dbmw_r` 是数据库中间件服务（DB Middleware），全量启动 `Game/run` 中按职能分为三个独立实例运行，分别服务监控、统计与公会模块（极简启动 `Game/run1` 不启动）：
 
-- `dbmw_mnt`（`/home/neople/dbmw_mnt/`，`dbmw_type = 1`，端口 `20203`）：为 `df_monitor_r` 提供数据库代理
-- `dbmw_guild`（`/home/neople/dbmw_guild/`，`dbmw_type = 2`，端口 `20403`）：为 `df_guild_r` 提供公会数据库代理
-- `dbmw_stat`（`/home/neople/dbmw_stat/`，`dbmw_type = 3`，端口 `20303`）：为 `df_statics_r` 提供统计数据库代理
+- `dbmw_mnt`（`/home/neople/<大区名>/dbmw_mnt/`，`dbmw_type = 1`，端口 `20203`）：为 `df_monitor_r` 提供数据库代理
+- `dbmw_guild`（`/home/neople/<大区名>/dbmw_guild/`，`dbmw_type = 2`，端口 `20403`）：为 `df_guild_r` 提供公会数据库代理
+- `dbmw_stat`（`/home/neople/<大区名>/dbmw_stat/`，`dbmw_type = 3`，端口 `20303`）：为 `df_statics_r` 提供统计数据库代理
+
+以下端口与库名以默认大区 `3`（`siroco`）为例，每个大区独立运行一份，其他大区的取值见[大区与频道参考](../server-groups.md)。
 
 ### 配置文件路径
 
-- `/home/neople/dbmw_mnt/cfg/dbmw_mnt.cfg`
-- `/home/neople/dbmw_guild/cfg/dbmw_guild.cfg`
-- `/home/neople/dbmw_stat/cfg/dbmw_stat.cfg`
+- `/home/neople/<大区名>/dbmw_mnt/cfg/dbmw_mnt.cfg`
+- `/home/neople/<大区名>/dbmw_guild/cfg/dbmw_guild.cfg`
+- `/home/neople/<大区名>/dbmw_stat/cfg/dbmw_stat.cfg`
 
 ### 关键参数说明
 

@@ -86,12 +86,6 @@ GM 用户名: ******** 密码: ********
 cd /root && sha256sum -c SHA256SUMS && chmod +x ./dof.sh && ./dof.sh --local
 ```
 
-百度网盘备用链接（Base64，手动同步）。请以 GitHub 上同版本的校验清单为准。
-
-```
-6YCa6L+H572R55uY5YiG5Lqr55qE5paH5Lu277yaZG9mLWluc3RhbGwK6ZO+5o6lOiBodHRwczovL3Bhbi5iYWlkdS5jb20vcy8xcnVFdHVVTG9xWVlNWi0zZnAydWRDQT9wd2Q9MnJ5YSDmj5Dlj5bnoIE6IDJyeWEgCi0t5p2l6Ieq55m+5bqm572R55uY6LaF57qn5Lya5ZGYdjHnmoTliIbkuqs=
-```
-
 #### 方案二(联网安装)
 
 ```bash

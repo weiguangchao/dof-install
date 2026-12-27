@@ -572,7 +572,7 @@ done
     GM_USER_FILE="$BASE_DIR/gm_user"
     save_gm_user testgm secretpass
     test "$(cat "$GM_USER_FILE")" = "testgm:secretpass"
-    perm=$(stat -f '%Lp' "$GM_USER_FILE" 2>/dev/null || stat -c '%a' "$GM_USER_FILE")
+    perm=$(stat -c '%a' "$GM_USER_FILE" 2>/dev/null || stat -f '%Lp' "$GM_USER_FILE")
     test "$perm" = "600"
 
     # 全新环境卸载游戏服务时不应打印“卸载完成”；已有安装时应打印。

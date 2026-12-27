@@ -1,7 +1,7 @@
 
-CREATE DATABASE /*!32312 IF NOT EXISTS*/ `taiwan_cain` /*!40100 DEFAULT CHARACTER SET utf8 */;
+CREATE DATABASE /*!32312 IF NOT EXISTS*/ `taiwan_siroco` /*!40100 DEFAULT CHARACTER SET utf8 */;
 
-USE `taiwan_cain`;
+USE `taiwan_siroco`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `account_cargo` (

@@ -57,7 +57,101 @@ function ensure_auction_tables() {
     fi
 }
 
-clear
+# 频道清单由 dof.sh 生成，每行为“大区名 频道进程名”，删掉某行即不启动该频道
+SERVER_GROUPS_FILE=/home/neople/server_groups
+if [ ! -s "$SERVER_GROUPS_FILE" ]; then
+    log_error "$SERVER_GROUPS_FILE 不存在或为空, 请使用 dof.sh 重新安装服务端"
+    exit 1
+fi
+SERVER_GROUPS=$(awk 'NF == 2 && $1 !~ /^#/ && !seen[$1]++ {print $1}' "$SERVER_GROUPS_FILE")
+GAME_CHANNELS=$(awk 'NF == 2 && $1 !~ /^#/ {print $2}' "$SERVER_GROUPS_FILE")
+
+# 清理目录下的 pid 和日志后, 在后台启动服务
+function start_service() {
+    local dir=$1
+    shift
+
+    cd "$dir" || exit 1
+    # 安装包可能不含空目录，缺少时服务无法写日志或直接退出
+    mkdir -p log pid
+    chmod -R 755 *
+    rm -f "$dir"/pid/*.pid
+    rm -rf "$dir"/log/*
+    "$@" &
+}
+
+# 频道加载完成的标志是 .init 日志中的 GeoIP 记录，仍存活且未出现该记录的即为加载中
+function count_loading_channels() {
+    local channel count=0
+    for channel in $1; do
+        if pgrep -f "^\\./df_game_r $channel start" >/dev/null &&
+            ! grep -aqs 'GeoIP Allow Country Code' /home/neople/game/log/$channel/Log*.init; then
+            count=$((count + 1))
+        fi
+    done
+    echo "$count"
+}
+
+# 加载频道以 CPU 为主，同时加载过多会互相拖慢并推高内存，故不超过 CPU 核数
+function wait_channel_slot() {
+    local started=$1 limit waited=0
+    limit=$(nproc)
+    while [ "$waited" -lt 300 ] && [ "$(count_loading_channels "$started")" -ge "$limit" ]; do
+        sleep 2
+        waited=$((waited + 2))
+    done
+}
+
+[ -t 1 ] && [ -n "${TERM:-}" ] && clear 2>/dev/null || true
+
+# 关闭透明大页，避免服务端预留的虚拟内存被大页实际分配，导致内存占用虚高
+function disable_thp() {
+    local path
+    for path in /sys/kernel/mm/transparent_hugepage/enabled /sys/kernel/mm/transparent_hugepage/defrag; do
+        [ -w "$path" ] && echo never >"$path" 2>/dev/null || true
+    done
+}
+
+disable_thp
+
+# 入口(channel、bridge、coserver)
+function start_entry_service() {
+    start_service "/home/neople/$1" "./df_$1_r" "$1" start
+    # LD_PRELOAD=/lib/$1_hook.so:/lib/libhook.so start_service "/home/neople/$1" "./df_$1_r" "$1" start
+    log_success "================================$1 	 Srv Start"
+}
+
+# df_coserver_r 按频道表通知踢人，大区可能部署在其他服务器，启动前按主库中的登记刷新
+function start_coserver() {
+    local table=/home/neople/coserver/table/server_config.tbl
+    local db_host rows
+
+    db_host=$(awk -F= '/^[[:space:]]*db_ip[[:space:]]*=/{gsub(/[[:space:]\r]/,"",$2); print $2; exit}' /home/neople/bridge/cfg/bridge.cfg)
+    rows=$(MYSQL_PWD='uu5!^%jg' mysql -h "${db_host:-127.0.0.1}" -u game --connect-timeout=5 -N -e "
+        select 1, server_group, lpad(channel_no, 2, '0'), ip, concat(server_group, '10', lpad(channel_no, 2, '0'))
+        from d_channel.dof_game_channel order by server_group, channel_no" 2>/dev/null)
+    if [ -n "$rows" ]; then
+        { LC_ALL=C grep -a '^#' "$table"; echo "$rows"; } >"$table.tmp"
+        cat "$table.tmp" >"$table"
+        rm -f "$table.tmp"
+    else
+        log_warning "未能从主库读取频道登记，其他服务器上的大区可能无法检查重复登录"
+    fi
+
+    # 没有任何频道时 df_coserver_r 会直接退出
+    if ! LC_ALL=C grep -aq '^[0-9]' "$table"; then
+        log_warning "还没有登记任何频道，未启动 df_coserver_r。安装大区后请重启入口，否则不检查跨大区重复登录"
+        return 0
+    fi
+
+    start_service /home/neople/coserver ./df_coserver_r coserver start
+    # LD_PRELOAD=/lib/libhook.so start_service /home/neople/coserver ./df_coserver_r coserver start
+}
+
+if [ -z "$GAME_CHANNELS" ]; then
+    log_error "$SERVER_GROUPS_FILE 中没有频道!!!"
+    exit 1
+fi
 
 # 检查pvf
 if [ ! -f /home/neople/game/Script.pvf ]; then
@@ -75,143 +169,100 @@ if [ ! -f /home/neople/game/publickey.pem ]; then
     exit 1
 fi
 
-cd /home/neople/channel
-chmod -R 755 *
-rm -f /home/neople/channel/pid/*.pid
-rm -rf /home/neople/channel/log/*
-./df_channel_r channel start &
-# LD_PRELOAD=/lib/channel_hook.so:/lib/libhook.so ./df_channel_r channel start &
-log_success "================================Channel 	Srv Start"
+# 以下为所有大区共用的服务
+start_entry_service channel
 
 sleep 2
-cd /home/neople/relay
-chmod -R 755 *
-rm -f /home/neople/relay/pid/*.pid
-rm -rf /home/neople/relay/log/*
-./df_relay_r relay start &
-log_success "================================Relay 	Srv Start"
+start_service /home/neople/stun ./df_stun_r start
+log_success "================================Stun 		 Srv Start"
 
 sleep 2
-cd /home/neople/stun
-chmod -R 755 *
-rm -f /home/neople/stun/pid/*.pid
-rm -rf /home/neople/stun/log/*
-./df_stun_r start &
-log_success "================================Stun 		Srv Start"
+start_service /home/neople/manager ./df_manager_r manager start
+# LD_PRELOAD=/lib/libhook.so start_service /home/neople/manager ./df_manager_r manager start
 
 sleep 2
-cd /home/neople/manager
-chmod -R 755 *
-rm -f /home/neople/manager/pid/*.pid
-rm -rf /home/neople/manager/log/*
-./df_manager_r manager start &
-# LD_PRELOAD=/lib/libhook.so ./df_manager_r manager start &
-
-sleep 2
-cd /home/neople/bridge
-chmod -R 755 *
-rm -f /home/neople/bridge/pid/*.pid
-rm -rf /home/neople/bridge/log/*
-./df_bridge_r bridge start &
-# LD_PRELOAD=/lib/bridge_hook.so:/lib/libhook.so ./df_bridge_r bridge start &
+start_entry_service bridge
 
 # 决斗场
 sleep 2
-cd /home/neople/community
-chmod -R 755 *
-rm -f /home/neople/community/pid/*.pid
-rm -rf /home/neople/community/log/*
-./df_community_r community start &
+start_service /home/neople/community ./df_community_r community start
 
 sleep 2
-cd /home/neople/coserver
-chmod -R 755 *
-rm -f /home/neople/coserver/pid/*.pid
-rm -rf /home/neople/coserver/log/*
-./df_coserver_r coserver start &
-# LD_PRELOAD=/lib/libhook.so ./df_coserver_r coserver start &
-log_success "================================Common 	Srv Start"
+start_coserver
+log_success "================================Common 	 Srv Start"
+
+# 以下服务每个大区各启动一份
+sleep 2
+for group in $SERVER_GROUPS; do
+    start_service /home/neople/$group/relay ./df_relay_r relay start
+done
+log_success "================================Relay 	 Srv Start"
 
 # 拍卖行
 sleep 2
-cd /home/neople/auction
-chmod -R 755 *
-rm -f /home/neople/auction/pid/*.pid
-rm -rf /home/neople/auction/log/*
-ensure_auction_tables /home/neople/auction/cfg/auction.cfg
-./df_auction_r ./cfg/auction.cfg start ./df_auction_r &
-log_success "================================Auction 	Srv Start"
+for group in $SERVER_GROUPS; do
+    ensure_auction_tables /home/neople/$group/auction/cfg/auction.cfg
+    start_service /home/neople/$group/auction ./df_auction_r ./cfg/auction.cfg start ./df_auction_r
+done
+log_success "================================Auction 	 Srv Start"
 
 # 金币寄存
 sleep 2
-cd /home/neople/point
-chmod -R 755 *
-rm -f /home/neople/point/pid/*.pid
-rm -rf /home/neople/point/log/*
-ensure_auction_tables /home/neople/point/cfg/point.cfg
-./df_point_r ./cfg/point.cfg start df_point_r &
-log_success "================================Point 		Srv Start"
+for group in $SERVER_GROUPS; do
+    ensure_auction_tables /home/neople/$group/point/cfg/point.cfg
+    start_service /home/neople/$group/point ./df_point_r ./cfg/point.cfg start df_point_r
+done
+log_success "================================Point 		 Srv Start"
 
 sleep 2
-cd /home/neople/dbmw_mnt
-chmod -R 755 *
-rm -f /home/neople/dbmw_mnt/pid/*.pid
-rm -rf /home/neople/dbmw_mnt/log/*
-./df_dbmw_r dbmw_mnt start &
-# LD_PRELOAD=/lib/libhook.so ./df_dbmw_r dbmw_mnt start &
+for group in $SERVER_GROUPS; do
+    start_service /home/neople/$group/dbmw_mnt ./df_dbmw_r dbmw_mnt start
+    # LD_PRELOAD=/lib/libhook.so start_service /home/neople/$group/dbmw_mnt ./df_dbmw_r dbmw_mnt start
+done
 
 sleep 2
-cd /home/neople/dbmw_stat
-chmod -R 755 *
-rm -f /home/neople/dbmw_stat/pid/*.pid
-rm -rf /home/neople/dbmw_stat/log/*
-./df_dbmw_r dbmw_stat start &
-# LD_PRELOAD=/lib/libhook.so ./df_dbmw_r dbmw_stat start &
+for group in $SERVER_GROUPS; do
+    start_service /home/neople/$group/dbmw_stat ./df_dbmw_r dbmw_stat start
+    # LD_PRELOAD=/lib/libhook.so start_service /home/neople/$group/dbmw_stat ./df_dbmw_r dbmw_stat start
+done
 
-# 工会
 sleep 2
-cd /home/neople/dbmw_guild
-chmod -R 755 *
-rm -f /home/neople/dbmw_guild/pid/*.pid
-rm -rf /home/neople/dbmw_guild/log/*
-./df_dbmw_r dbmw_guild start &
-# LD_PRELOAD=/lib/libhook.so ./df_dbmw_r dbmw_guild start &
+for group in $SERVER_GROUPS; do
+    start_service /home/neople/$group/dbmw_guild ./df_dbmw_r dbmw_guild start
+    # LD_PRELOAD=/lib/libhook.so start_service /home/neople/$group/dbmw_guild ./df_dbmw_r dbmw_guild start
+done
 
 # 公会
 sleep 2
-cd /home/neople/guild
-chmod -R 755 *
-rm -f /home/neople/guild/pid/*.pid
-rm -rf /home/neople/guild/log/*
-./df_guild_r guild start &
-# LD_PRELOAD=/lib/libhook.so ./df_guild_r guild start &
+for group in $SERVER_GROUPS; do
+    start_service /home/neople/$group/guild ./df_guild_r guild start
+    # LD_PRELOAD=/lib/libhook.so start_service /home/neople/$group/guild ./df_guild_r guild start
+done
 
 sleep 2
-cd /home/neople/monitor
-chmod -R 755 *
-rm -f /home/neople/monitor/pid/*.pid
-rm -rf /home/neople/monitor/log/*
-./df_monitor_r monitor start &
-# LD_PRELOAD=/lib/libhook.so ./df_monitor_r monitor start &
+for group in $SERVER_GROUPS; do
+    start_service /home/neople/$group/monitor ./df_monitor_r monitor start
+    # LD_PRELOAD=/lib/libhook.so start_service /home/neople/$group/monitor ./df_monitor_r monitor start
+done
 
 sleep 2
-cd /home/neople/statics
-chmod -R 755 *
-rm -f /home/neople/statics/pid/*.pid
-rm -rf /home/neople/statics/log/*
-./df_statics_r statics start &
-# LD_PRELOAD=/lib/libhook.so ./df_statics_r statics start &
-log_success "================================App 		Srv Start"
+for group in $SERVER_GROUPS; do
+    start_service /home/neople/$group/statics ./df_statics_r statics start
+    # LD_PRELOAD=/lib/libhook.so start_service /home/neople/$group/statics ./df_statics_r statics start
+done
+log_success "================================App 		 Srv Start"
 
 #TP
 sleep 2
 cd /home/neople/secsvr/gunnersvr
+mkdir -p log
 chmod -R 755 *
 rm -rf /home/neople/secsvr/gunnersvr/log/*
 rm -f /home/neople/secsvr/gunnersvr/*.pid
 ./gunnersvr -t30 -i1 &
 
 cd /home/neople/secsvr/zergsvr
+mkdir -p log
 chmod -R 755 *
 rm -rf /home/neople/secsvr/zergsvr/log/*
 rm -f /home/neople/secsvr/zergsvr/*.pid
@@ -223,10 +274,16 @@ log_success "================================TP 		Srv Start"
 
 sleep 5
 cd /home/neople/game
+mkdir -p log pid
 chmod -R 755 *
 rm -rf /home/neople/game/log/*
 rm -rf /home/neople/game/pid/*
-./df_game_r siroco11 start &
-# LD_PRELOAD=/dp2/libdp2pre.so ./df_game_r siroco11 start &
-# LD_PRELOAD=/lib/libhook.so ./df_game_r siroco11 start &
-log_success "================================Game 		Srv Start"
+started_channels=""
+for channel in $GAME_CHANNELS; do
+    wait_channel_slot "$started_channels"
+    ./df_game_r $channel start &
+    # LD_PRELOAD=/lib/libhook.so ./df_game_r $channel start &
+    log_success "================================Game 		Srv Start ($channel)"
+    started_channels="$started_channels $channel"
+    sleep 5
+done

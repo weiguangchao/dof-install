@@ -2,11 +2,12 @@
 
 ## 配置说明
 
-`df_manager_r`（位于 `/home/neople/manager/`）是大区管理协同服务，监听 `40403` 端口（TCP/UDP），供 `df_monitor_r` 连接上报状态，仅在全量启动 `Game/run` 中启用。
+`df_manager_r`（位于 `/home/neople/manager/`）是大区管理协同服务，监听 `40403` 端口（TCP/UDP），所有大区共用一个进程，供各大区的 `df_monitor_r` 连接上报状态，仅在全量启动 `Game/run` 中启用。
 
 ### 配置文件路径
 
 - `/home/neople/manager/cfg/manager.cfg`
+- `/home/neople/manager/table/server_config.tbl`（每个大区的 `df_monitor_r` 一行，`Index` 为大区编号）
 
 ### 关键参数说明
 

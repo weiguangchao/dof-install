@@ -16,7 +16,7 @@
 | `[server]` | `this_ip` | `PUBLIC_IP` | 客户端访问的服务器 IP，由 `dof.sh` 安装时替换 |
 | `[server]` | `this_tcp_port` / `this_udp_port` | `7001` | 对外监听的 TCP 与 UDP 端口 |
 | `[server]` | `bridge_ip` / `bridge_port` | `127.0.0.1` / `7000` | 上游 `df_bridge_r` 地址与端口 |
-| `[server]` | `id` | `3` | 频道服务实例编号（对应默认大区 `siroco`） |
+| `[server]` | `id` | `3` | 频道服务实例编号，与大区编号无关 |
 
 ### 资源特征与注意事项
 

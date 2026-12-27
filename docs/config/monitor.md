@@ -2,11 +2,13 @@
 
 ## 配置说明
 
-`df_monitor_r`（位于 `/home/neople/monitor/`）负责大区用户登录仲裁与状态路由，监听 `30303` 端口（TCP/UDP）。经实测，客户端登录进频道时 `df_game_r` 必须等待 `df_monitor_r` 返回 `Inter_MonitorLoginOK` 才会下发 `SC_LOGIN`，因此该进程在全量 `Game/run` 与极简 `Game/run1` 中均为必需服务。
+`df_monitor_r`（位于 `/home/neople/<大区名>/monitor/`）负责大区用户登录仲裁与状态路由，监听 `30303` 端口（TCP/UDP）。经实测，客户端登录进频道时 `df_game_r` 必须等待 `df_monitor_r` 返回 `Inter_MonitorLoginOK` 才会下发 `SC_LOGIN`，因此该进程在全量 `Game/run` 与极简 `Game/run1` 中均为必需服务。
+
+以下端口与库名以默认大区 `3`（`siroco`）为例，每个大区独立运行一份，其他大区的取值见[大区与频道参考](../server-groups.md)。
 
 ### 配置文件路径
 
-- `/home/neople/monitor/cfg/monitor.cfg`
+- `/home/neople/<大区名>/monitor/cfg/monitor.cfg`
 
 ### 关键参数说明
 
@@ -41,5 +43,5 @@
 #-------|-------------|-------|---------------|------------------|
 DBMW    2       3         200     127.0.0.1          20203
 Manager 4       3         202     127.0.0.1          40403
-Relay   1       3         200     127.0.0.1          7200
+Relay   1       3         200     127.0.0.1          7300
 ```

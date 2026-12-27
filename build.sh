@@ -8,9 +8,11 @@ cd "$ROOT_DIR"
 REQUIRED_FILES=(
     Game/TeaEncrypt
     Game/run
+    Game/run-entry
+    Game/run-region
     Game/run1
     Game/stop
-    Game/GameRestart
+    Game/restart
     Game/usr/lib/libnxencryption.so
     Game/usr/lib/channel_hook.so
     Game/usr/lib/libhook.so

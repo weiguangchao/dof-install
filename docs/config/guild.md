@@ -2,11 +2,13 @@
 
 ## 配置说明
 
-`df_guild_r`（位于 `/home/neople/guild/`）负责公会创建、升级、技能、成员与解散等逻辑，监听 `30403` 端口（TCP/UDP），并通过 `dbmw_guild`（`20403`）读写数据库，仅在全量启动 `Game/run` 中启用。
+`df_guild_r`（位于 `/home/neople/<大区名>/guild/`）负责公会创建、升级、技能、成员与解散等逻辑，监听 `30403` 端口（TCP/UDP），并通过 `dbmw_guild`（`20403`）读写数据库，仅在全量启动 `Game/run` 中启用。
+
+以下端口与库名以默认大区 `3`（`siroco`）为例，每个大区独立运行一份，其他大区的取值见[大区与频道参考](../server-groups.md)。
 
 ### 配置文件路径
 
-- `/home/neople/guild/cfg/guild.cfg`
+- `/home/neople/<大区名>/guild/cfg/guild.cfg`
 
 ### 关键参数说明
 

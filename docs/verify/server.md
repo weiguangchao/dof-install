@@ -16,6 +16,17 @@ GeoIP Allow Country Code : TW
 
 2. 出现上述日志后，没有 `SIGSEGV` 日志（如 `Recv SIGSEGV signal`），且 `df_game_r` 进程保持存活。
 
+服务端运行日志（`/root/run.log` 及 `/home/neople/game/log/*/*`）包含韩文 EUC-KR 等非 UTF-8 字节：
+
+- 使用 `grep` 检索日志时必须带 `-a`（强制文本模式，避免被误判为二进制文件），例如：
+
+```bash
+grep -ac 'GeoIP Allow Country Code' /home/neople/game/log/*/Log*.init
+grep -la SIGSEGV /home/neople/game/log/*/*
+```
+
+- 自动化脚本读取日志时需使用容错解码（如 Python 的 `encoding="utf-8", errors="replace"`）。
+
 ## SELinux Enforcing 安装验证
 
 在已启用 Enforcing 的 CentOS 7 测试机上，先备份原有数据库和游戏文件。使用同一版本的四个安装文件执行 `./dof.sh --local`，完成环境准备和重启后再次执行，选择一键搭建。也可以执行 `./dof.sh --local -m standalone --server-ip <IP>`，重启后再执行一次。安装前后均应确认 `getenforce` 输出 `Enforcing`。

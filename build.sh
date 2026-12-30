@@ -23,6 +23,7 @@ REQUIRED_FILES=(
     Game/home/neople/game/captcha_font/SeoulHangangL.ttf
     Game/home/neople/game/captcha_font/msgothic.ttc
     Game/home/neople/game/libantisvrimport.so
+    Game/home/neople/game/libdof_game_patch.so
     Game/home/neople/secsvr/gunnersvr/cfg/cfgsdk_config.xml
     Game/home/neople/secsvr/zergsvr/cfg/cfgsdk_config.xml
     Game/home/neople/secsvr/zergsvr/cfg/base_cfg/TE0001.dat

@@ -44,5 +44,6 @@ gh release create "$TAG" "${ASSETS[@]}" --repo "$REPO" \
     --draft --target "$commit" --title "dof-install $TAG" --notes "正在等待 GitHub Actions 校验安装文件。"
 
 git push origin "$commit:refs/tags/$TAG"
+git tag "$TAG" "$commit"
 echo "草稿已上传，GitHub Actions 将校验并发布 $TAG"
 echo "https://github.com/$REPO/actions/workflows/release.yml"

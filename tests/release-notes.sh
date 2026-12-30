@@ -40,5 +40,6 @@ if FAIL_UPLOAD=1 ./release.sh v0.0.1; then exit 1; fi
 [ -z "$(git ls-remote --tags origin)" ]
 ./release.sh 0.0.1
 [ "$(git ls-remote --tags origin refs/tags/v0.0.1 | cut -f1)" = "$(git rev-parse HEAD)" ]
+[ "$(git rev-parse refs/tags/v0.0.1)" = "$(git rev-parse HEAD)" ]
 if ./release.sh v0.0.1 2>/dev/null; then exit 1; fi
 echo 'Draft and tag tests passed'

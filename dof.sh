@@ -659,10 +659,9 @@ function parse_server_groups() {
 }
 
 # 大区可开启的频道，取自 d_channel.ch_server_data，决斗场频道 52~56 只有希洛克有定义
-# 频道表中的 1 频道不开放：它启动时会清空并重新导出 Web 库的物品等表，初始库缺表会启动失败
 function is_valid_channel() {
     local group=$1 channel=$2
-    [ "$channel" -eq 6 ] || [ "$channel" -eq 7 ] ||
+    [ "$channel" -eq 1 ] || [ "$channel" -eq 6 ] || [ "$channel" -eq 7 ] ||
         { [ "$channel" -ge 11 ] && [ "$channel" -le 39 ]; } ||
         { [ "$group" -eq 3 ] && [ "$channel" -ge 52 ] && [ "$channel" -le 56 ]; }
 }
@@ -1041,6 +1040,98 @@ EOF
     done
 }
 
+# 1 频道启动时会清空并重新导出大区 Web 库中的资料表，缺少任意一张都可能启动失败。
+# 初始数据库不含以下各表，字段取自 df_game_r 的导出语句。导出逐行写入，用 MyISAM 避免每行刷盘
+function render_channel_export_sql() {
+    local column columns=""
+    for column in hp_max mp_max phy_att phy_def mag_att mag_def \
+        equip_phy_att equip_phy_def equip_mag_att equip_mag_def \
+        ref_fire ref_water ref_dark ref_light ref_all_elements ref_slow ref_freeze ref_poison ref_stun \
+        ref_curse ref_blind ref_lightning ref_stone ref_sleep ref_burn ref_weapon_break ref_bleeding \
+        ref_pierce ref_stuck ref_confuse ref_hold ref_armor_break ref_all_state; do
+        columns+="    $column smallint not null default 0,"$'\n'
+    done
+
+    cat <<EOF
+-- 1 频道会重写任务名，原字段为 latin1，存不下中文
+alter table taiwan_$1.quest_category modify quest_name varchar(30) character set utf8 not null default '';
+use taiwan_$1_web;
+create table if not exists dnf_old_equip_info (
+    it_id int not null primary key,
+${columns%,*}
+) engine=MyISAM default charset=utf8;
+create table if not exists dnf_item_info_master (
+    master_no tinyint unsigned not null,
+    sub_no smallint unsigned not null,
+    name varchar(25) not null default '',
+    master_explain varchar(100) not null default '',
+    primary key (master_no, sub_no)
+) engine=MyISAM default charset=utf8;
+create table if not exists dnf_item_price (
+    ipg_no int not null,
+    it_no int not null,
+    it_cnt int not null default 0,
+    cera_price int not null default 0,
+    key idx_ipg_no (ipg_no)
+) engine=MyISAM default charset=utf8;
+create table if not exists dnf_monster_info (
+    idx int unsigned not null,
+    mon_name_kr varchar(120) not null default ''
+) engine=MyISAM default charset=utf8;
+create table if not exists dnf_town_info (
+    idx int unsigned not null,
+    town_name_kr varchar(120) not null default ''
+) engine=MyISAM default charset=utf8;
+create table if not exists equip_mapping_info (
+    equip_idx int not null,
+    mapping_idx int not null
+) engine=MyISAM default charset=utf8;
+create table if not exists item_part_set (
+    part_set_index int not null,
+    part_name varchar(255) not null default '',
+    part_type int not null default 0,
+    part_grade int not null default 0,
+    part_rarity int not null default 0,
+    key idx_part_set_index (part_set_index)
+) engine=MyISAM default charset=utf8;
+create table if not exists random_option_ref (
+    random_option_index int not null,
+    random_option_value int not null default 0,
+    random_option_name varchar(255) not null default ''
+) engine=MyISAM default charset=utf8;
+create table if not exists skill_info (
+    job_index int not null,
+    skill_index int not null,
+    module_type tinyint not null default 0,
+    name varchar(255) not null default '',
+    name2 varchar(255) not null default '',
+    basic_explain text not null,
+    skill_explain text not null,
+    purchase_cost varchar(255) not null default '',
+    type tinyint not null default 0,
+    skill_class int not null default 0,
+    growtype_maximum_level varchar(255) not null default '',
+    second_growtype_maximum_level varchar(255) not null default '',
+    skill_fitness_growtype varchar(255) not null default '',
+    skill_fitness_second_growtype varchar(255) not null default '',
+    consume_item varchar(255) not null default '',
+    required_level tinyint not null default 0,
+    required_level_range tinyint not null default 0,
+    pre_required_skill varchar(255) not null default '',
+    consume_mp varchar(255) not null default '',
+    cool_time varchar(255) not null default '',
+    casting_time varchar(255) not null default '',
+    icon varchar(255) not null default '',
+    command_key_explain varchar(255) not null default '',
+    skill_command_advantage varchar(255) not null default '',
+    static_data text not null,
+    level_info text not null,
+    start_cool_time varchar(255) not null default '',
+    primary key (job_index, skill_index, module_type)
+) engine=MyISAM default charset=utf8;
+EOF
+}
+
 # 本机服务端用到的全部数据库地址，主库在前
 function get_mysql_ips() {
     local group
@@ -1054,16 +1145,18 @@ function get_mysql_ips() {
 
 # 更新主库中的路由，并补齐大区库缺少的表
 function apply_server_groups() {
-    local mysql_ip=$1 mysql_port=$2 server_groups=$3 group
+    local mysql_ip=$1 mysql_port=$2 server_groups=$3 group name
     render_server_group_sql "$mysql_ip" "$mysql_port" "$server_groups" | run_mysql
     for group in $server_groups; do
+        name=$(get_server_group_name "$group")
         on_mysql "$(get_server_group_mysql_ip "$group")" run_mysql <<EOF
 -- 修复晶体契约重新登陆后消失
-create table if not exists taiwan_$(get_server_group_name "$group").cube_premium (
+create table if not exists taiwan_$name.cube_premium (
     charac_no int,
     selected int,
     cube_type int
 );
+$(render_channel_export_sql "$name")
 EOF
     done
 }
@@ -1450,7 +1543,7 @@ function read_install_options() {
     read -r -p "输入要部署的大区编号, 多个用空格分隔 [默认 $DEFAULT_SERVER_GROUP]: " input || true
     groups=$(parse_server_groups "$input") || return 1
 
-    log_info "频道: 6-7 交易, 11-39 普通频道, 52-56 决斗场(仅希洛克)"
+    log_info "频道: 1 亡者峡谷, 6-7 交易, 11-39 普通频道, 52-56 决斗场(仅希洛克)"
     for group in $groups; do
         input=""
         read -r -p "输入 $(get_server_group_label "$group")($(get_server_group_name "$group")) 要开启的频道, 多个用空格分隔, 可用 11-15 表示范围 [默认 $DEFAULT_CHANNEL]: " input || true
@@ -1564,7 +1657,8 @@ function show_usage() {
 
 --region 大区:频道 要开启的大区和频道, 可重复写, 例如 --region 1:11 --region 3:11-15,52
   大区  1 卡恩, 2 狄瑞吉, 3 希洛克, 4 普雷, 5 凯西亚斯, 6 赫尔德
-  频道  6、7   交易频道
+  频道  1      亡者峡谷
+        6、7   交易频道
         11~39  普通频道
         52~56  决斗场, 仅希洛克: 52 不限, 53 为 10 级~9 级, 54 为 9 级~1 级,
                55 为 1 段~10 段, 56 为至尊 1~斗神。需同时开启 11~39 中的频道

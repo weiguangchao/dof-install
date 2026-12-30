@@ -23,12 +23,26 @@ done
 grep -Fxq '[base]' <<<"$repo_config"
 test "$(grep -Fxc 'gpgcheck=1' <<<"$repo_config")" = 3
 
-# 允许保留带 Hook 的注释示例，实际启动命令不能预加载动态库。
+# 允许保留带旧 Hook 的注释示例；仅允许对 df_game_r 预加载内置补丁库 libdof_game_patch.so。
 for script in Game/run Game/run-entry Game/run-region Game/run1 Game/restart; do
     bash -n "$script"
-    if sed '/^[[:space:]]*#/d' "$script" | grep 'LD_PRELOAD'; then
-        echo "服务端应直接启动: $script" >&2
+    uncommented=$(sed '/^[[:space:]]*#/d' "$script")
+    if grep -E 'LD_PRELOAD=.*hook\.so' <<<"$uncommented"; then
+        echo "不应预加载旧 Hook 动态库: $script" >&2
         exit 1
+    fi
+    if [ "$script" = Game/run-entry ]; then
+        if grep 'LD_PRELOAD' <<<"$uncommented"; then
+            echo "入口脚本不应预加载动态库: $script" >&2
+            exit 1
+        fi
+    else
+        grep -Fq 'GAME_PATCH_LIB=/home/neople/game/libdof_game_patch.so' <<<"$uncommented"
+        grep -Fq 'LD_PRELOAD="$GAME_PATCH_LIB" ./df_game_r $channel start &' <<<"$uncommented"
+        if grep 'LD_PRELOAD' <<<"$uncommented" | grep -Fv 'LD_PRELOAD="$GAME_PATCH_LIB" ./df_game_r $channel start &'; then
+            echo "存在未预期的 LD_PRELOAD: $script" >&2
+            exit 1
+        fi
     fi
 done
 
@@ -93,30 +107,30 @@ done
 # 频道支持范围，去重并升序；决斗场频道只有希洛克有。
 test "$(parse_channels 1 '')" = 11
 test "$(parse_channels 3 '52,11-13 6 12')" = '6 11 12 13 52'
-test "$(parse_channels 1 '1-12')" = '6 7 11 12'
+test "$(parse_channels 1 '1-12')" = '1 6 7 11 12'
 test "$(parse_channels 3 '08-11 55-99')" = '11 55 56'
-for input in 0 1 8 40 52 100 11-x 15-11 '11 abc' '*' 40-51; do
+for input in 0 8 40 52 100 11-x 15-11 '11 abc' '*' 40-51; do
     if parse_channels 1 "$input" >/dev/null 2>&1; then
         echo "应拒绝无效频道: $input" >&2
         exit 1
     fi
 done
-# 可选频道应与频道表一致，仅排除会清空 Web 库的 1 频道。
+# 可选频道应与频道表一致。
 defined=$(grep 'INTO `ch_server_data`' Game/init_sql/d_channel.sql | grep -oE '\([0-9]+,[0-9]+,1,[0-9]+,' | awk -F, '{print $2, $4}')
 for group in 1 2 3; do
-    test "$(parse_channels "$group" 1-99 | tr ' ' '\n')" = "$(awk -v group="$group" '$1 == group && $2 != 1 {print $2}' <<<"$defined" | sort -n)"
+    test "$(parse_channels "$group" 1-99 | tr ' ' '\n')" = "$(awk -v group="$group" '$1 == group {print $2}' <<<"$defined" | sort -n)"
 done
 
 # 全部大区各开多个频道时，配置应完整渲染，监听端口与 process_sequence 不能重复。
 NEOPLE_DIR="$tmp_neople/neople"
 SERVER_GROUPS_FILE="$NEOPLE_DIR/server_groups"
 cp -R Game/home/neople "$NEOPLE_DIR"
-channels="3:siroco:06 3:siroco:11 3:siroco:52 3:siroco:56"
+channels="3:siroco:01 3:siroco:06 3:siroco:11 3:siroco:52 3:siroco:56"
 for group in 1 2 4 5 6; do
     channels+=" $group:$(get_server_group_name "$group"):06 $group:$(get_server_group_name "$group"):39"
 done
 init_server_groups 1.2.3.4 "$channels" 127.0.0.1 3306 >/dev/null
-test "$(wc -l <"$SERVER_GROUPS_FILE" | tr -d ' ')" = 14
+test "$(wc -l <"$SERVER_GROUPS_FILE" | tr -d ' ')" = 15
 test "$(get_installed_server_groups | tr '\n' ' ')" = '1 2 3 4 5 6 '
 if grep -rEl 'SERVER_GROUP|CHANNEL_NO|PUBLIC_IP|BRIDGE_IP|MYSQL_(IP|PORT)' "$NEOPLE_DIR" --include='*.cfg' --include='*.tbl'; then
     echo '存在未替换的占位符' >&2
@@ -126,10 +140,11 @@ channel_cfgs=()
 while read -r _ process; do
     channel_cfgs+=("$NEOPLE_DIR/game/cfg/$process.cfg")
 done <"$SERVER_GROUPS_FILE"
-test "${#channel_cfgs[@]}" = 14
+test "${#channel_cfgs[@]}" = 15
 for key in gc_no tcp_port udp_port exchange_server_port process_sequence; do
-    test "$(grep -hE "^$key *=" "${channel_cfgs[@]}" | sort -u | wc -l | tr -d ' ')" = 14
+    test "$(grep -hE "^$key *=" "${channel_cfgs[@]}" | sort -u | wc -l | tr -d ' ')" = 15
 done
+grep -Fxq 'channel_no = 01' "$NEOPLE_DIR/game/cfg/siroco01.cfg"
 # 个位数频道须补零，否则会拼出错误的编号和端口。
 grep -Fxq 'gc_no = 3006' "$NEOPLE_DIR/game/cfg/siroco06.cfg"
 grep -Fxq 'tcp_port = 30006' "$NEOPLE_DIR/game/cfg/siroco06.cfg"
@@ -160,9 +175,9 @@ done
 test "$(tr '\n' ' ' <"$NEOPLE_DIR/stun/cfg/udp_server.cfg")" = "2311 2312 2313 "
 
 # 路由表按频道展开：coserver 登记全部频道，statics 只登记本大区频道。
-test "$(grep -vc '^#' "$NEOPLE_DIR/coserver/table/server_config.tbl")" = 14
+test "$(grep -vc '^#' "$NEOPLE_DIR/coserver/table/server_config.tbl")" = 15
 test "$(awk '$1 == 1 {print $3, $5}' "$NEOPLE_DIR/siroco/statics/table/server_config.tbl" | tr '\n' ';')" = \
-    '06 31006;11 31011;52 31052;56 31056;'
+    '01 31001;06 31006;11 31011;52 31052;56 31056;'
 test "$(awk '$1 == 2' "$NEOPLE_DIR/siroco/statics/table/server_config.tbl" | wc -l | tr -d ' ')" = 1
 test "$(grep -c '3070[1-6]' "$NEOPLE_DIR/coserver/cfg/coserver.cfg")" = 6
 test "$(grep -c '3030[1-6]' "$NEOPLE_DIR/manager/table/server_config.tbl")" = 6
@@ -172,7 +187,7 @@ for script in Game/run Game/run-region Game/run1; do
     reader=$(grep '^SERVER_GROUPS=' "$script")
     test "$(eval "$reader"; wc -w <<<"$SERVER_GROUPS" | tr -d ' ')" = 6
     reader=$(grep '^GAME_CHANNELS=' "$script")
-    test "$(eval "$reader"; wc -w <<<"$GAME_CHANNELS" | tr -d ' ')" = 14
+    test "$(eval "$reader"; wc -w <<<"$GAME_CHANNELS" | tr -d ' ')" = 15
 done
 
 # 同时加载的频道数达到 CPU 核数时应等待，已加载完成或已退出的频道不计入。
@@ -395,6 +410,22 @@ test "$(grep -c "values (3, ''" <<<"$sql" || true)" = 0
     test "$(grep -c '3070[1-6]' "$NEOPLE_DIR/coserver/cfg/coserver.cfg")" = 6
 )
 grep -q '^udp_ip_of_channel = 127\.0\.0\.1' "$NEOPLE_DIR/game/cfg/siroco06.cfg"
+
+# 1 频道会清空并导出大区 Web 库的资料表，初始库没有的必须在安装和恢复备份时补齐，且不能覆盖已有的表。
+(
+    run_mysql() { cat; }
+    sql=$(apply_server_groups 127.0.0.1 3306 '1 3')
+    for name in cain siroco; do
+        grep -Fq "alter table taiwan_$name.quest_category modify quest_name varchar(30) character set utf8 " <<<"$sql"
+        web_sql=$(sed -n "/^use taiwan_${name}_web;/,/^use /p" <<<"$sql")
+        for table in dnf_item_info avatar_select_ability dnf_creature_info dnf_artifact_info dnf_aicharacter_info \
+            dnf_old_equip_info dnf_item_info_master dnf_item_price dnf_monster_info dnf_town_info \
+            equip_mapping_info item_part_set random_option_ref skill_info; do
+            grep -Fq "create table if not exists $table (" <<<"$web_sql" ||
+                grep -Fq "CREATE TABLE \`$table\`" Game/init_sql/taiwan_siroco_web.sql
+        done
+    done
+)
 
 # 命令行参数：合法组合得到正确的安装内容。
 parsed() {

@@ -17,9 +17,14 @@ sleep 2
 cd /home/neople/game
 mkdir -p log pid
 chmod +x df_game_r 2>/dev/null || true
+GAME_PATCH_LIB=/home/neople/game/libdof_game_patch.so
 # 重启 /home/neople/server_groups 中的全部频道
 for channel in $(awk 'NF == 2 && $1 !~ /^#/ {print $2}' /home/neople/server_groups); do
-    ./df_game_r $channel start &
+    if [ -f "$GAME_PATCH_LIB" ]; then
+        LD_PRELOAD="$GAME_PATCH_LIB" ./df_game_r $channel start &
+    else
+        ./df_game_r $channel start &
+    fi
     echo "================================Game 		Srv Start ($channel)"
     sleep 5
 done
